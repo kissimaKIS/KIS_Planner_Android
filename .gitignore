@@ -5,9 +5,12 @@ local.properties
 .idea/
 .DS_Store
 build/
+app/build/
 captures/
 .externalNativeBuild/
 .cxx/
+*.apk
+*.aab
 
 # Python / Django
 __pycache__/
