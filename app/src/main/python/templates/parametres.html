@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Paramètres{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+  <h1 class="text-2xl font-bold text-white">Paramètres entreprise</h1>
+  <p class="text-slate-400 text-sm mt-1">Configuration générale de l'application</p>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="space-y-4">
+  {% csrf_token %}
+
+  <!-- Identité -->
+  <div class="glass-card rounded-2xl p-5 space-y-4">
+    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+      <span class="w-6 h-6 rounded-lg bg-blue-600/30 flex items-center justify-center text-blue-400 text-xs">🏢</span>
+      Identité de l'entreprise
+    </h2>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Nom de l'entreprise *</label>
+      <input type="text" name="nom_entreprise" required value="{{ params.nom_entreprise }}"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Activité / Secteur</label>
+        <input type="text" name="activite" value="{{ params.activite }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="Ex : Électricité, Design...">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Responsable</label>
+        <input type="text" name="responsable" value="{{ params.responsable }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Adresse complète</label>
+      <textarea name="adresse" rows="2"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500">{{ params.adresse }}</textarea>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Téléphone</label>
+        <input type="tel" name="telephone" value="{{ params.telephone }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Email</label>
+        <input type="email" name="email" value="{{ params.email }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Site web</label>
+        <input type="url" name="site_web" value="{{ params.site_web }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          placeholder="https://...">
+      </div>
+      
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Logo de l'entreprise</label>
+      {% if params.logo %}
+        <div class="flex items-center gap-3 mb-2">
+          <img src="{{ params.logo.url }}" alt="Logo actuel"
+               class="h-12 w-auto rounded-lg bg-white/5 p-1 border border-slate-700">
+          <span class="text-xs text-slate-400">Logo actuel</span>
+        </div>
+      {% endif %}
+      <input type="file" name="logo" accept="image/*"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-300 text-sm
+               file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0
+               file:text-xs file:font-semibold file:bg-blue-600 file:text-white
+               hover:file:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+  </div>
+
+  <!-- Paramètres financiers -->
+  <div class="glass-card rounded-2xl p-5 space-y-4">
+    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+      <span class="w-6 h-6 rounded-lg bg-emerald-600/30 flex items-center justify-center text-emerald-400 text-xs">💰</span>
+      Paramètres financiers
+    </h2>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Devise</label>
+        <input type="text" name="devise" value="{{ params.devise }}" maxlength="10"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono uppercase"
+          placeholder="EUR">
+        <p class="text-[11px] text-slate-500 mt-1">Ex : EUR, USD, XOF, MAD, DZD</p>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Symbole</label>
+        <input type="text" name="symbole_devise" value="{{ params.symbole_devise }}" maxlength="5"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-center text-xl"
+          placeholder="€">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Taux de TVA par défaut (%)</label>
+      <div class="relative">
+        <input type="number"
+       name="taux_tva"
+       value="{{ params.taux_tva|default:'18.00' }}"
+       min="0"
+       max="100"
+       step="0.01"
+       required
+       class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+              focus:outline-none focus:ring-2 focus:ring-blue-500 pr-12">
+        <span class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-1">Utilisé par défaut sur toutes les nouvelles factures</p>
+    </div>
+  </div>
+
+  <!-- Mentions légales -->
+  <div class="glass-card rounded-2xl p-5 space-y-4">
+    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+      <span class="w-6 h-6 rounded-lg bg-slate-600/50 flex items-center justify-center text-slate-400 text-xs">📋</span>
+      Documents & Mentions
+    </h2>
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Mentions légales / Pied de facture</label>
+      <textarea name="mentions_legales" rows="3"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500">{{ params.mentions_legales }}</textarea>
+      <p class="text-[11px] text-slate-500 mt-1">Affiché en bas de chaque facture PDF générée</p>
+    </div>
+  </div>
+  
+  <button type="submit"
+    class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 rounded-2xl
+           transition-all shadow-lg shadow-blue-900/20 text-sm">
+    💾 Enregistrer les paramètres
+  </button>
+  <div class="glass-card rounded-2xl p-5 mb-4">
+    <h2 class="text-sm font-bold text-white mb-2">
+        💾 Sauvegardes
+    </h2>
+
+    <p class="text-xs text-slate-400 mb-3">
+        Gestion des sauvegardes et restaurations de la base de données.
+    </p>
+
+    <a href="{% url 'sauvegardes' %}"
+       class="inline-flex items-center px-3 py-2 bg-slate-700 hover:bg-slate-600 text-white text-sm rounded-xl">
+        Ouvrir le gestionnaire de sauvegardes
+    </a>
+</div>
+</form>
+{% endblock %}

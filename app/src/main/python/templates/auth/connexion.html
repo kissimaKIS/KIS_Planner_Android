@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Connexion{% endblock %}
+
+{% block login_content %}
+<div class="w-full max-w-sm mx-auto">
+
+  <!-- Logo / Titre -->
+<div class="text-center mb-8">
+
+  <img
+    src="{% static 'images/logo_horizontal.png' %}"
+    alt="KIS Planner"
+    class="h-20 w-auto mx-auto mb-4"
+  >
+
+  <h1 class="text-2xl font-bold text-white">
+    KIS Planner
+  </h1>
+
+  <p class="text-slate-400 text-sm mt-1">
+    Gestion des interventions et facturation
+  </p>
+
+</div>
+
+  <!-- Formulaire -->
+  <div class="glass-card rounded-2xl p-6 shadow-2xl">
+    <h2 class="text-lg font-semibold text-white mb-5">Connexion</h2>
+
+    <form method="post" action="{% url 'connexion' %}" class="space-y-4">
+      {% csrf_token %}
+
+      <div>
+        <label class="block text-xs font-medium text-slate-400 mb-1.5">Nom d'utilisateur</label>
+        <input type="text" name="username" required autofocus autocomplete="username"
+          class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3
+                 text-white placeholder-slate-500 text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                 transition-all"
+          placeholder="votre_identifiant">
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-slate-400 mb-1.5">Mot de passe</label>
+        <input type="password" name="password" required autocomplete="current-password"
+          class="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3
+                 text-white placeholder-slate-500 text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                 transition-all"
+          placeholder="••••••••">
+      </div>
+
+      <button type="submit"
+        class="w-full bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-semibold
+               py-3 rounded-xl transition-all duration-200 mt-2 text-sm shadow-lg shadow-blue-900/30">
+        Se connecter
+      </button>
+    </form>
+  </div>
+
+  <!-- Version -->
+  <p class="text-center text-[11px] text-slate-500 mt-6">
+    KIS Planner v1.0.0 • © KIS SOLUTION
+</p>
+</div>
+{% endblock %}

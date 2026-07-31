@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">KIS Planner</string>
+    <string name="demarrage_en_cours">Démarrage de KIS Planner…</string>
+    <string name="erreur_demarrage">Le serveur local n\'a pas pu démarrer. Réessayez.</string>
+</resources>

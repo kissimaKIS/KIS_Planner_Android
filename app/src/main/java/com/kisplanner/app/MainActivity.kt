@@ -1,0 +1,354 @@
+package com.kisplanner.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.util.Log
+import android.view.View
+import android.webkit.MimeTypeMap
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.chaquo.python.PyException
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLDecoder
+import java.util.concurrent.TimeUnit
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private lateinit var statutTexte: TextView
+
+    private val SERVEUR_URL = "http://127.0.0.1:8000/"
+    private val TAG = "KisPlanner"
+
+    private var doubleBackToExitPressedOnce = false
+
+    // --- Sélecteur de fichier pour le formulaire "Importer une sauvegarde" ---
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        val uris: Array<Uri>? = if (result.resultCode == RESULT_OK && data?.data != null) {
+            arrayOf(data.data!!)
+        } else null
+        fileChooserCallback?.onReceiveValue(uris)
+        fileChooserCallback = null
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        webView = findViewById(R.id.webview)
+        statutTexte = findViewById(R.id.statut_demarrage)
+
+        configurerWebView()
+        demarrerDjangoPuisCharger()
+        initNotifications()
+    }
+
+    private fun initNotifications() {
+        creerCanalNotification()
+        demanderPermissionNotification()
+        planifierNotificationsArrierePlan()
+    }
+
+    private fun creerCanalNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "kis_planner_notifications",
+                "Notifications KIS Planner",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Notifications pour les rendez-vous et livraisons"
+            }
+            val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun demanderPermissionNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }
+        }
+    }
+
+    private fun planifierNotificationsArrierePlan() {
+        val workRequest = PeriodicWorkRequestBuilder<NotificationWorker>(2, TimeUnit.HOURS)
+            .setInitialDelay(15, TimeUnit.MINUTES)
+            .build()
+
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "NotificationCheck",
+            ExistingPeriodicWorkPolicy.KEEP,
+            workRequest
+        )
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configurerWebView() {
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.databaseEnabled = true
+        webView.settings.allowFileAccess = true
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                if (url.startsWith("whatsapp://") || url.startsWith("https://wa.me") || url.contains("whatsapp.com")) {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        startActivity(intent)
+                        return true
+                    } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "WhatsApp non installé", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                }
+
+                if (url.startsWith("tel:")) {
+                    try {
+                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse(url))
+                        startActivity(intent)
+                        return true
+                    } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "Erreur lors de l'appel", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                }
+                return false
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                errorCode: Int,
+                description: String,
+                failingUrl: String
+            ) {
+                // Si l'erreur concerne le serveur local, on retente le chargement
+                if (failingUrl.startsWith(SERVEUR_URL)) {
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        webView.loadUrl(SERVEUR_URL)
+                    }, 2000)
+                }
+            }
+        }
+
+        // Ouvre le sélecteur de fichier natif pour <input type="file"> (import de sauvegarde)
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean {
+                fileChooserCallback = filePathCallback
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "*/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                return try {
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "Choisir un fichier"))
+                    true
+                } catch (e: Exception) {
+                    fileChooserCallback = null
+                    false
+                }
+            }
+        }
+
+        // Intercepte les téléchargements (ex: "Télécharger" une sauvegarde) pour les partager
+        // via le sélecteur natif Android (WhatsApp, Bluetooth, Drive, etc.)
+        webView.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
+            telechargerEtPartager(url, contentDisposition, mimetype)
+        }
+    }
+
+    private fun telechargerEtPartager(url: String, contentDisposition: String?, mimetype: String?) {
+        Toast.makeText(this, "Préparation du fichier…", Toast.LENGTH_SHORT).show()
+
+        Thread {
+            try {
+                val nomFichier = extraireNomFichier(contentDisposition, mimetype)
+                val dossierPartage = File(cacheDir, "sauvegardes_partagees")
+                dossierPartage.mkdirs()
+                val fichierDestination = File(dossierPartage, nomFichier)
+
+                val connexion = URL(url).openConnection() as HttpURLConnection
+                connexion.connectTimeout = 5000
+                connexion.inputStream.use { entree ->
+                    FileOutputStream(fichierDestination).use { sortie ->
+                        entree.copyTo(sortie)
+                    }
+                }
+                connexion.disconnect()
+
+                val uriPartage = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "com.kisplanner.app.fileprovider",
+                    fichierDestination
+                )
+
+                runOnUiThread {
+                    val intentPartage = Intent(Intent.ACTION_SEND).apply {
+                        type = mimetype ?: "application/octet-stream"
+                        putExtra(Intent.EXTRA_STREAM, uriPartage)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intentPartage, "Partager la sauvegarde"))
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Erreur de téléchargement", e)
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Impossible de préparer le fichier : ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun extraireNomFichier(contentDisposition: String?, mimetype: String?): String {
+        val regex = Regex("filename=\"?([^\"]+)\"?")
+        val trouve = contentDisposition?.let { regex.find(it)?.groupValues?.get(1) }
+        if (!trouve.isNullOrBlank()) {
+            return try { URLDecoder.decode(trouve, "UTF-8") } catch (e: Exception) { trouve }
+        }
+        val extension = mimetype?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        return "sauvegarde_kis_planner." + (extension ?: "sqlite3")
+    }
+
+    private fun demarrerDjangoPuisCharger() {
+        statutTexte.text = getString(R.string.demarrage_en_cours)
+
+        Thread {
+            try {
+                if (!Python.isStarted()) {
+                    Python.start(AndroidPlatform(this))
+                }
+                val python = Python.getInstance()
+                val module = python.getModule("android_server")
+
+                // Dossier privé et inscriptible de l'app (survit aux mises à jour)
+                val dataDir = filesDir.absolutePath
+                val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+                
+                module.callAttr("start", dataDir, androidId)
+
+                attendreServeurPuisCharger()
+            } catch (e: PyException) {
+                afficherErreur("Erreur Python : ${e.message}")
+            } catch (e: Exception) {
+                afficherErreur("Erreur au démarrage : ${e.message}")
+            }
+        }.start()
+    }
+
+    /** Le serveur Django met une seconde ou deux à démarrer : on sonde avant de charger la WebView. */
+    private fun attendreServeurPuisCharger() {
+        var pret = false
+        var tentatives = 0
+
+        while (!pret && tentatives < 40) {
+            try {
+                val connexion = URL(SERVEUR_URL).openConnection() as HttpURLConnection
+                connexion.connectTimeout = 500
+                connexion.requestMethod = "GET"
+                pret = connexion.responseCode in 200..499
+                connexion.disconnect()
+            } catch (e: Exception) {
+                pret = false
+            }
+            if (!pret) {
+                Thread.sleep(250)
+                tentatives++
+            }
+        }
+
+        runOnUiThread {
+            if (pret) {
+                statutTexte.visibility = View.GONE
+                webView.visibility = View.VISIBLE
+                webView.loadUrl(SERVEUR_URL)
+            } else {
+                afficherErreur(getString(R.string.erreur_demarrage))
+            }
+        }
+    }
+
+    private fun afficherErreur(message: String) {
+        runOnUiThread {
+            statutTexte.text = message
+        }
+    }
+
+    override fun onBackPressed() {
+        val currentUrl = webView.url ?: ""
+        
+        // Liste des URL considérées comme "Accueil" (où Retour doit demander à quitter)
+        val routesAccueil = listOf(
+            "/dashboard/",
+            "/dashboard",
+            "/connexion/",
+            "127.0.0.1:8000/",
+            "localhost:8000/"
+        )
+        
+        val currentPath = currentUrl.substringAfter("8000")
+        val estSurAccueil = routesAccueil.any { currentUrl.endsWith(it) || currentPath == it || currentUrl.endsWith(":8000") }
+
+        // Si on est sur "Créer client" et qu'on vient du flux RDV, Retour ramène au RDV
+        if (currentPath.contains("clients/creer/") && currentUrl.contains("source=rdv")) {
+            webView.loadUrl(SERVEUR_URL + "rdv/creer/")
+            return
+        }
+
+        if (webView.canGoBack() && !estSurAccueil) {
+            webView.goBack()
+        } else {
+            if (doubleBackToExitPressedOnce) {
+                super.onBackPressed()
+                return
+            }
+
+            this.doubleBackToExitPressedOnce = true
+            Toast.makeText(this, "Appuyez à nouveau pour quitter", Toast.LENGTH_SHORT).show()
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                doubleBackToExitPressedOnce = false
+            }, 2000)
+        }
+    }
+}

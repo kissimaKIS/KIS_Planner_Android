@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Fichiers temporaires créés lors du partage d'une sauvegarde (Télécharger -> WhatsApp/Bluetooth/etc.) -->
+    <cache-path name="sauvegardes_partagees" path="sauvegardes_partagees/" />
+</paths>

@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}RDV — {{ rdv.titre }}{% endblock %}
+
+{% block content %}
+<!-- Retour -----------[Modifier] [Annulé]-->
+<div class="flex items-center justify-between mb-6">
+
+    <a href="{% url 'liste_rdv' %}"
+       class="text-slate-400 hover:text-white flex items-center gap-2">
+        ← Retour
+    </a>
+
+    {% if est_gerant and rdv.statut != 'annule' %}
+    <div class="flex gap-2">
+
+        <a href="{% url 'modifier_rdv' rdv.pk %}"
+           class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium">
+            ✏️ Modifier
+        </a>
+
+        <a href="{% url 'annuler_rdv' rdv.pk %}"
+           onclick="return confirm('Annuler ce rendez-vous ?')"
+           class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-medium">
+            ❌ Annuler
+        </a>
+
+    </div>
+    {% endif %}
+
+</div>
+<div class="space-y-4">
+
+  <!-- En-tête RDV -->
+  <div class="glass-card rounded-2xl p-5">
+    <div class="flex items-start justify-between gap-3 mb-4">
+      <div>
+        <h1 class="text-xl font-bold text-white leading-tight">{{ rdv.titre }}</h1>
+        <p class="text-slate-400 text-sm mt-1">{{ rdv.date_debut|date:"l d F Y à H:i" }}</p>
+      </div>
+      <span class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-full
+        {% if rdv.statut == 'planifie' %}bg-blue-900/70 text-blue-300
+        {% elif rdv.statut == 'en_cours' %}bg-amber-900/70 text-amber-300
+        {% elif rdv.statut == 'termine' %}bg-emerald-900/70 text-emerald-300
+        {% elif rdv.statut == 'annule' %}bg-red-900/70 text-red-300
+        {% else %}bg-slate-700 text-slate-300{% endif %}">
+        {{ rdv.get_statut_display }}
+      </span>
+    </div>
+
+    {% if rdv.description %}
+    <p class="text-sm text-slate-300 leading-relaxed">{{ rdv.description }}</p>
+    {% endif %}
+  </div>
+
+  <!-- Grille infos -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <!-- Client -->
+    <div class="glass-card rounded-2xl p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Client</p>
+      <p class="font-semibold text-white text-sm">{{ rdv.client.nom_complet }}</p>
+      {% if rdv.client.entreprise %}
+        <p class="text-xs text-slate-400">{{ rdv.client.entreprise }}</p>
+      {% endif %}
+      {% if rdv.client.telephone %}
+        <a href="tel:{{ rdv.client.telephone }}" class="block text-xs text-blue-400 hover:text-blue-300 mt-1">
+          📞 {{ rdv.client.telephone }}
+        </a>
+      {% endif %}
+      {% if rdv.client.email %}
+        <p class="text-xs text-slate-400 mt-0.5">✉️ {{ rdv.client.email }}</p>
+      {% endif %}
+    </div>
+
+    <!-- Technicien (gérant uniquement) -->
+    {% if est_gerant %}
+    <div class="glass-card rounded-2xl p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Technicien</p>
+      <p class="font-semibold text-white text-sm">{{ rdv.technicien.nom_complet }}</p>
+      {% if rdv.technicien.specialite %}
+        <p class="text-xs text-slate-400">{{ rdv.technicien.specialite }}</p>
+      {% endif %}
+      {% if rdv.technicien.telephone %}
+        <a href="tel:{{ rdv.technicien.telephone }}" class="block text-xs text-blue-400 mt-1">
+          📞 {{ rdv.technicien.telephone }}
+        </a>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Adresse -->
+    {% if rdv.adresse_effective %}
+    <div class="glass-card rounded-2xl p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Adresse d'intervention</p>
+      <p class="text-sm text-slate-300 leading-relaxed">{{ rdv.adresse_effective }}</p>
+      <a href="https://maps.google.com/?q={{ rdv.adresse_effective|urlencode }}"
+         target="_blank" rel="noopener"
+         class="inline-block mt-2 text-xs text-blue-400 hover:text-blue-300 font-medium">
+        🗺 Voir sur Maps →
+      </a>
+    </div>
+    {% endif %}
+
+    <!-- Priorité & timing -->
+    <div class="glass-card rounded-2xl p-4">
+      <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Planification</p>
+      <div class="space-y-1">
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-400">Début</span>
+          <span class="text-white font-medium">{{ rdv.date_debut|date:"d/m/Y H:i" }}</span>
+        </div>
+        {% if rdv.date_fin %}
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-400">Fin</span>
+          <span class="text-white font-medium">{{ rdv.date_fin|date:"d/m/Y H:i" }}</span>
+        </div>
+        {% endif %}
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-400">Priorité</span>
+          <span class="font-medium
+            {% if rdv.priorite == 'urgente' %}text-red-400
+            {% elif rdv.priorite == 'haute' %}text-amber-400
+            {% else %}text-slate-300{% endif %}">
+            {{ rdv.get_priorite_display }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notes du technicien -->
+  {% if rdv.notes_technicien %}
+  <div class="glass-card rounded-2xl p-4">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Notes de clôture</p>
+    <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">{{ rdv.notes_technicien }}</p>
+    {% if rdv.termine_le %}
+      <p class="text-xs text-slate-500 mt-2">Terminé le {{ rdv.termine_le|date:"d/m/Y à H:i" }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- Facture associée -->
+  {% if facture %}
+  <div class="glass-card rounded-2xl p-4 border border-emerald-800/30">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 mb-2">Facture associée</p>
+    <div class="flex items-center justify-between">
+      <div>
+        <p class="font-semibold text-white text-sm">{{ facture.numero }}</p>
+        <p class="text-xs text-slate-400">{{ facture.montant_ttc }} {{ params_entreprise.symbole_devise }} TTC</p>
+      </div>
+      <a href="{% url 'detail_facture' facture.pk %}"
+         class="bg-emerald-700/60 hover:bg-emerald-700 text-emerald-200 text-xs font-medium px-3 py-2 rounded-xl transition-all">
+        Voir →
+      </a>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Boutons d'action -->
+  <div class="space-y-2" id="rdv-{{ rdv.pk }}">
+    {% if rdv.statut == 'planifie' %}
+    <button
+      onclick="document.getElementById('modal-detail-cloturer').classList.remove('hidden')"
+      class="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500
+             text-white font-semibold py-3.5 rounded-2xl transition-all shadow-lg shadow-emerald-900/20">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+      </svg>
+      Terminer le RDV
+    </button>
+
+    {% elif rdv.statut == 'termine' and rdv.peut_facturer %}
+    <a href="{% url 'creer_facture_rdv' rdv.pk %}"
+       class="block w-full text-center bg-blue-600 hover:bg-blue-500 text-white font-semibold
+              py-3.5 rounded-2xl transition-all shadow-lg shadow-blue-900/20">
+      📄 Générer la facture
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal clôture détail -->
+<div id="modal-detail-cloturer"
+     class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+  <div class="w-full max-w-sm glass-card rounded-2xl p-5 shadow-2xl">
+    <h3 class="font-semibold text-white mb-1">Clôturer l'intervention</h3>
+    <p class="text-xs text-slate-400 mb-4">{{ rdv.titre }} — {{ rdv.client.nom_complet }}</p>
+    <form
+      hx-post="{% url 'htmx_cloturer_rdv' rdv.pk %}"
+      hx-target="#rdv-{{ rdv.pk }}"
+      hx-swap="outerHTML"
+      hx-on::after-request="document.getElementById('modal-detail-cloturer').classList.add('hidden')"
+      class="space-y-3">
+      {% csrf_token %}
+      <textarea name="notes_technicien" rows="4"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm
+               placeholder-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        placeholder="Décrivez l'intervention réalisée..."></textarea>
+      <div class="flex gap-2">
+        <button type="button"
+          onclick="document.getElementById('modal-detail-cloturer').classList.add('hidden')"
+          class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-300 py-3 rounded-xl text-sm font-medium">
+          Annuler
+        </button>
+        <button type="submit"
+          class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-xl text-sm font-semibold">
+          ✅ Confirmer
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

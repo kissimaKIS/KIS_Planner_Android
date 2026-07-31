@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+
+{% block title %}Sauvegardes{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex items-center justify-between">
+    <div>
+        <h1 class="text-2xl font-bold text-white">Sauvegardes</h1>
+        <p class="text-slate-400 text-sm mt-1">Gérez vos données localement ou sur le Cloud</p>
+    </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit"
+            class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-all">
+            💾 Sauvegarder
+        </button>
+    </form>
+</div>
+
+<!-- INFO CLOUD & NETTOYAGE -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+    <div class="bg-blue-900/30 border border-blue-700/50 p-4 rounded-2xl">
+        <div class="flex gap-3">
+            <span class="text-xl">☁️</span>
+            <div>
+                <p class="text-blue-200 text-sm font-bold mb-1">Sécurité Cloud</p>
+                <p class="text-blue-200/70 text-[10px] leading-relaxed">
+                    Utilisez **Partager** pour envoyer vos données sur **Google Drive**.
+                    C'est indispensable pour récupérer vos données sur un nouveau téléphone.
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="bg-slate-800/50 border border-slate-700/50 p-4 rounded-2xl">
+        <div class="flex gap-3">
+            <span class="text-xl">🧹</span>
+            <div>
+                <p class="text-slate-300 text-sm font-bold mb-1">Nettoyage Automatique</p>
+                <p class="text-slate-400 text-[10px] leading-relaxed">
+                    Pour préserver l'espace de votre téléphone, l'application ne conserve
+                    automatiquement que les **15 dernières sauvegardes**.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- IMPORTATION (NOUVEAU TÉLÉPHONE) -->
+<div class="glass-card rounded-2xl p-5 mb-8 border border-emerald-500/20">
+    <h2 class="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-3">Récupérer mes données</h2>
+    <p class="text-xs text-slate-400 mb-4">Sélectionnez un fichier `.sqlite3` précédemment exporté pour restaurer votre compte.</p>
+
+    <form method="post" action="{% url 'importer_sauvegarde' %}" enctype="multipart/form-data" class="flex flex-col gap-3"
+          onsubmit="return confirm('Attention : cela écrasera TOUTES vos données actuelles (clients, factures, RDV). Continuer ?');">
+        {% csrf_token %}
+        <input type="file" name="fichier_db" accept=".sqlite3" required
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs
+                   file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0
+                   file:text-[10px] file:font-bold file:bg-emerald-600 file:text-white">
+
+        <button type="submit"
+            class="w-full bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold py-2.5 rounded-xl transition-all">
+            📥 IMPORTER LE FICHIER
+        </button>
+    </form>
+</div>
+
+<!-- SECTION MANUELLE -->
+<div class="mb-8">
+    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">Sauvegardes manuelles</h2>
+
+    <div class="space-y-3">
+        {% for f in sauvegardes_manuel %}
+            <div class="glass-card rounded-2xl p-4 border border-slate-700/50">
+                <div class="min-w-0 mb-3 flex items-start justify-between">
+                    <div>
+                        <p class="text-white font-medium text-sm truncate">{{ f.nom }}</p>
+                        <p class="text-xs text-slate-500 mt-1">{{ f.date }} • {{ f.taille }} Mo</p>
+                    </div>
+                    <!-- Bouton Supprimer -->
+                    <button
+                        hx-post="{% url 'htmx_supprimer_sauvegarde' %}"
+                        hx-vals='{"chemin": "{{ f.chemin|escapejs }}"}'
+                        hx-confirm="Supprimer définitivement cette sauvegarde ?"
+                        class="text-slate-500 hover:text-red-500 transition-colors p-1"
+                        title="Supprimer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="flex gap-2">
+                    <a href="{% url 'telecharger_sauvegarde' %}?chemin={{ f.chemin }}"
+                        class="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold py-2 rounded-lg text-center transition-all">
+                        📤 PARTAGER (CLOUD)
+                    </a>
+
+                    <form method="post" action="{% url 'restaurer_sauvegarde' %}"
+                        onsubmit="return confirm('Remplacer TOUTES les données par cette sauvegarde ?');"
+                        class="shrink-0">
+                        {% csrf_token %}
+                        <input type="hidden" name="chemin" value="{{ f.chemin }}">
+                        <button type="submit"
+                            class="bg-red-900/40 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold px-3 py-2 rounded-lg transition-all border border-red-900/50">
+                            RESTAURER
+                        </button>
+                    </form>
+                </div>
+            </div>
+        {% empty %}
+            <p class="text-slate-500 text-sm italic">Aucune sauvegarde manuelle.</p>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- SECTION AUTO -->
+<div>
+    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">Sauvegardes automatiques</h2>
+
+    <div class="space-y-3">
+        {% for f in sauvegardes_auto %}
+            <div class="glass-card rounded-2xl p-4 border border-slate-700/50">
+                <div class="min-w-0 mb-3 flex items-start justify-between">
+                    <div>
+                        <p class="text-white font-medium text-sm truncate">{{ f.nom }}</p>
+                        <p class="text-xs text-slate-500 mt-1">{{ f.date }} • {{ f.taille }} Mo</p>
+                    </div>
+                    <!-- Bouton Supprimer -->
+                    <button
+                        hx-post="{% url 'htmx_supprimer_sauvegarde' %}"
+                        hx-vals='{"chemin": "{{ f.chemin|escapejs }}"}'
+                        hx-confirm="Supprimer définitivement cette sauvegarde ?"
+                        class="text-slate-500 hover:text-red-500 transition-colors p-1"
+                        title="Supprimer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="flex gap-2">
+                    <a href="{% url 'telecharger_sauvegarde' %}?chemin={{ f.chemin }}"
+                        class="flex-1 bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold py-2 rounded-lg text-center transition-all">
+                        📤 PARTAGER (CLOUD)
+                    </a>
+
+                    <form method="post" action="{% url 'restaurer_sauvegarde' %}"
+                        onsubmit="return confirm('Remplacer TOUTES les données par cette sauvegarde ?');"
+                        class="shrink-0">
+                        {% csrf_token %}
+                        <input type="hidden" name="chemin" value="{{ f.chemin }}">
+                        <button type="submit"
+                            class="bg-red-900/40 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold px-3 py-2 rounded-lg transition-all border border-red-900/50">
+                            RESTAURER
+                        </button>
+                    </form>
+                </div>
+            </div>
+        {% empty %}
+            <p class="text-slate-500 text-sm italic">Aucune sauvegarde automatique.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

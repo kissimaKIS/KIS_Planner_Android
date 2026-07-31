@@ -1,0 +1,2 @@
+rootProject.name = "KIS Planner"
+include ':app'

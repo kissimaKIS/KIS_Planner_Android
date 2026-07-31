@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Livraisons{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-white">Livraisons</h1>
+    <p class="text-slate-400 text-sm mt-1">{{ livraisons.count }} livraison{{ livraisons.count|pluralize }}</p>
+  </div>
+</div>
+
+<!-- Filtres statut -->
+<div class="glass-card rounded-2xl p-4 mb-5">
+  <form method="get" class="flex flex-wrap gap-2">
+    <a href="{% url 'liste_livraisons' %}"
+       class="text-xs px-3 py-2 rounded-xl font-medium transition-all
+              {% if not filtre_statut %}bg-blue-600 text-white{% else %}bg-slate-800 text-slate-400 hover:text-white{% endif %}">
+      Toutes
+    </a>
+    {% for val, label in statut_choices %}
+    <a href="?statut={{ val }}"
+       class="text-xs px-3 py-2 rounded-xl font-medium transition-all
+              {% if filtre_statut == val %}bg-blue-600 text-white{% else %}bg-slate-800 text-slate-400 hover:text-white{% endif %}">
+      {{ label }}
+    </a>
+    {% endfor %}
+  </form>
+</div>
+
+<!-- Liste des livraisons -->
+{% if livraisons %}
+<div class="space-y-3">
+  {% for livraison in livraisons %}
+  {% include "partials/livraison_card.html" with livraison=livraison %}
+  {% endfor %}
+</div>
+{% else %}
+<div class="glass-card rounded-2xl p-10 text-center">
+  <p class="text-4xl mb-3">📦</p>
+  <p class="text-white font-medium mb-1">Aucune livraison</p>
+  <p class="text-slate-400 text-sm">Les livraisons apparaissent automatiquement lorsqu'une facture est marquée comme payée.</p>
+</div>
+{% endif %}
+{% endblock %}

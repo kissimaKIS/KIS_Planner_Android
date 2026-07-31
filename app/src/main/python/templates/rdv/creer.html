@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Nouveau RDV{% endblock %}
+
+{% block content %}
+<a href="{% url 'liste_rdv' %}" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5 transition-colors">
+  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+  </svg>
+  Retour
+</a>
+
+<h1 class="text-2xl font-bold text-white mb-6">Nouveau rendez-vous</h1>
+
+<form method="post" class="space-y-4">
+  {% csrf_token %}
+
+  <div class="glass-card rounded-2xl p-5 space-y-4">
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Titre / Objet de l'intervention *</label>
+      <input type="text" name="titre" required value="{{ temp_data.titre|default:'' }}"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="Ex : Installation électrique, Design logo...">
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Technicien *</label>
+        <select name="technicien" required
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">— Choisir —</option>
+          {% for tech in techniciens %}
+            <option value="{{ tech.pk }}" {% if temp_data.technicien == tech.pk|slugify %}selected{% endif %}>
+                {{ tech.nom_complet }}{% if tech.specialite %} ({{ tech.specialite }}){% endif %}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Client *</label>
+        <div class="flex gap-2">
+          <select name="client" required
+            class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                   focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">— Choisir —</option>
+            {% for client in clients %}
+              <option value="{{ client.pk }}">{{ client.nom_complet }}{% if client.entreprise %} — {{ client.entreprise }}{% endif %}</option>
+            {% endfor %}
+          </select>
+          <button type="button"
+             hx-post="{% url 'sauvegarder_rdv_temp' %}"
+             hx-include="closest form"
+             class="shrink-0 w-12 h-12 flex items-center justify-center bg-slate-700 hover:bg-slate-600 text-white rounded-xl transition-all"
+             title="Ajouter un client">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Date et heure de début *</label>
+        <input type="datetime-local" name="date_debut" required value="{{ temp_data.date_debut|default:'' }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Date et heure de fin</label>
+        <input type="datetime-local" name="date_fin" value="{{ temp_data.date_fin|default:'' }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Priorité</label>
+      <select name="priorite"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500">
+        {% for val, label in priorite_choices %}
+          <option value="{{ val }}" {% if temp_data.priorite == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Adresse d'intervention</label>
+      <input type="text" name="adresse_intervention" value="{{ temp_data.adresse_intervention|default:'' }}"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="Laisser vide pour utiliser l'adresse du client">
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Description</label>
+      <textarea name="description" rows="3"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+        placeholder="Détails de l'intervention...">{{ temp_data.description|default:'' }}</textarea>
+    </div>
+  </div>
+
+  <button type="submit"
+    class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 rounded-2xl
+           transition-all shadow-lg shadow-blue-900/20 text-sm">
+    ✅ Créer le rendez-vous
+  </button>
+</form>
+{% endblock %}

@@ -1,0 +1,27 @@
+# Android
+*.iml
+.gradle/
+local.properties
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+db.sqlite3
+media/
+staticfiles/
+app/src/main/python/kis_planner.sqlite3
+app/src/main/python/licence.dat
+app/src/main/python/sys_cache.bin
+app/src/main/python/backups/
+
+# Artifacts & Temporary
+.artifacts/
+kis_subscription/

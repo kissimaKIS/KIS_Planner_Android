@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Graphiques d'activité{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-white">Analyse Visuelle</h1>
+        <p class="text-slate-400 text-sm mt-1">Évolution de l'activité en {{ annee }}</p>
+    </div>
+
+    <!-- Filtres -->
+    <form method="get" class="flex flex-wrap gap-2">
+        <select name="technicien" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <option value="">Tous les techniciens</option>
+            {% for t in techniciens %}
+                <option value="{{ t.pk }}" {% if request.GET.technicien == t.pk|slugify %}selected{% endif %}>{{ t.nom_complet }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="bg-blue-600 text-white text-xs font-bold px-4 py-1.5 rounded-lg transition-all">Filtrer</button>
+    </form>
+</div>
+
+<!-- Graphique Revenus -->
+<div class="glass-card rounded-2xl p-4 mb-6 border border-blue-500/10">
+    <div class="mb-4">
+        <h2 class="text-sm font-bold text-white uppercase tracking-wider">Évolution des Revenus (HT)</h2>
+    </div>
+    <div class="h-64">
+        <canvas id="chartRevenus"></canvas>
+    </div>
+</div>
+
+<!-- Graphique Interventions -->
+<div class="glass-card rounded-2xl p-4 border border-emerald-500/10">
+    <div class="mb-4">
+        <h2 class="text-sm font-bold text-white uppercase tracking-wider">Nombre d'Interventions</h2>
+    </div>
+    <div class="h-64">
+        <canvas id="chartInterv"></canvas>
+    </div>
+</div>
+
+<script>
+    const labels = {{ labels|safe }};
+
+    // Config commune
+    const chartOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { display: false }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                ticks: { color: '#64748b', font: { size: 10 } }
+            },
+            x: {
+                grid: { display: false },
+                ticks: { color: '#64748b', font: { size: 10 } }
+            }
+        }
+    };
+
+    // Graphique Revenus
+    new Chart(document.getElementById('chartRevenus'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: {{ data_revenus|safe }},
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                fill: true,
+                tension: 0.4,
+                pointRadius: 4,
+                pointBackgroundColor: '#3b82f6'
+            }]
+        },
+        options: chartOptions
+    });
+
+    // Graphique Interventions
+    new Chart(document.getElementById('chartInterv'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: {{ data_interventions|safe }},
+                backgroundColor: '#10b981',
+                borderRadius: 6
+            }]
+        },
+        options: chartOptions
+    });
+</script>
+{% endblock %}

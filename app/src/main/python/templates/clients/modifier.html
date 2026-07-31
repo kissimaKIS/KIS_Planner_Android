@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Modifier {{ client.nom_complet }}{% endblock %}
+
+{% block content %}
+<a href="{% url 'liste_clients' %}" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5 transition-colors">
+  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+  </svg>
+  Retour
+</a>
+
+<h1 class="text-2xl font-bold text-white mb-6">Modifier le client</h1>
+
+<form method="post" class="space-y-4">
+  {% csrf_token %}
+
+  <div class="glass-card rounded-2xl p-5 space-y-4">
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Nom *</label>
+        <input type="text" name="nom" required value="{{ client.nom }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Prénom</label>
+        <input type="text" name="prenom" value="{{ client.prenom }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Entreprise</label>
+      <input type="text" name="entreprise" value="{{ client.entreprise }}"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Téléphone *</label>
+        <input type="tel" name="telephone" required value="{{ client.telephone }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">WhatsApp</label>
+        <input type="tel" name="telephone_whatsapp" value="{{ client.telephone_whatsapp }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Email</label>
+      <input type="email" name="email" value="{{ client.email }}"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500">
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Adresse</label>
+      <textarea name="adresse" rows="2"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500">{{ client.adresse }}</textarea>
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Code postal</label>
+        <input type="text" name="code_postal" value="{{ client.code_postal }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Ville</label>
+        <input type="text" name="ville" value="{{ client.ville }}"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Notes internes</label>
+      <textarea name="notes" rows="2"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500">{{ client.notes }}</textarea>
+    </div>
+  </div>
+
+  <button type="submit"
+    class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 rounded-2xl
+           transition-all shadow-lg shadow-blue-900/20 text-sm">
+    💾 Sauvegarder les modifications
+  </button>
+</form>
+{% endblock %}

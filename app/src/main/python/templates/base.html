@@ -1,0 +1,457 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>{% block title %}KIS Planner{% endblock %} — {% if params_entreprise %}{{ params_entreprise.nom_entreprise }}{% else %}KIS Planner{% endif %}</title>
+
+  <link rel="icon"
+        type="image/x-icon"
+        href="{% static 'images/favicon.ico' %}">
+
+  <!-- Tailwind CSS CDN -->
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+  <!-- HTMX -->
+  <script src="https://unpkg.com/htmx.org@1.9.10" defer></script>
+
+  <style>
+    /* ── Variables CSS ────────────────────── */
+    :root {
+      --sidebar-w: 260px;
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+    }
+
+    /* ── Fond général ─────────────────────── */
+    body {
+      background-color: #0f172a;
+      background-image:
+        radial-gradient(ellipse at 20% 50%, rgba(59,130,246,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 10%, rgba(99,102,241,0.05) 0%, transparent 50%);
+      font-family: 'DM Sans', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Toast container ──────────────────── */
+    #toast-container {
+      position: fixed;
+      bottom: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      width: min(92vw, 420px);
+      pointer-events: none;
+    }
+
+    /* ── Toast animation ──────────────────── */
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(20px) scale(0.95); }
+      to   { opacity: 1; transform: translateY(0)    scale(1); }
+    }
+    @keyframes toastOut {
+      from { opacity: 1; transform: translateY(0)    scale(1); }
+      to   { opacity: 0; transform: translateY(10px) scale(0.95); }
+    }
+    .toast-item {
+      animation: toastIn 0.3s cubic-bezier(.22,1,.36,1) forwards;
+      pointer-events: all;
+    }
+    .toast-item.hiding {
+      animation: toastOut 0.25s ease forwards;
+    }
+
+    /* ── Sidebar desktop ──────────────────── */
+    @media (min-width: 1024px) {
+      #sidebar { width: var(--sidebar-w); }
+      #main-content { margin-left: var(--sidebar-w); }
+    }
+
+    /* ── Active nav ───────────────────────── */
+    .nav-link.active {
+      background: rgba(59,130,246,0.15);
+      color: #60a5fa;
+      border-left: 3px solid #3b82f6;
+    }
+
+    /* ── HTMX loading indicator ───────────── */
+    .htmx-request .htmx-indicator { display: inline-block; }
+    .htmx-indicator { display: none; }
+
+    /* ── Scrollbar custom ─────────────────── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* ── Card glass effect ────────────────── */
+    .glass-card {
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.08);
+    }
+
+    /* ── Stat badge pulse ─────────────────── */
+    .badge-pulse {
+      animation: pulse 2s cubic-bezier(0.4,0,0.6,1) infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    /* ── Mobile bottom nav ────────────────── */
+    #bottom-nav {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      overflow-x: hidden;
+      width: 100%;
+      max-width: 100vw;
+      position: relative;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* ── Header Mobile Safe Area ─────────── */
+    @media (max-width: 1023px) {
+      header {
+        padding-top: var(--sat) !important;
+        height: calc(3.5rem + var(--sat)) !important;
+      }
+      #main-content {
+        padding-top: calc(3.5rem + var(--sat)) !important;
+      }
+      #bottom-nav {
+        padding-bottom: var(--sab) !important;
+        height: calc(4rem + var(--sab)) !important;
+      }
+    }
+
+    .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #cbd5e1;
+    transition: all .2s ease;
+}
+
+.nav-item:hover {
+    background: rgba(51,65,85,.5);
+    color: white;
+}
+
+.nav-item svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.nav-item.active {
+    background: rgba(59,130,246,.15);
+    color: #60a5fa;
+    border-left: 3px solid #3b82f6;
+}
+  </style>
+
+  {% block extra_head %}{% endblock %}
+  <link rel="manifest" href="/static/pwa/manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="KIS Planner">
+  <link rel="apple-touch-icon" href="{% static 'images/apple-touch-icon.png' %}"> 
+  <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+</head>
+
+<body class="h-full text-slate-100">
+ 
+  {% if user.is_authenticated %}
+  <!-- ══════════════════════════════════════════
+       SIDEBAR (desktop)
+  ══════════════════════════════════════════ -->
+  <aside id="sidebar"
+  class="hidden lg:flex flex-col fixed top-0 left-0 h-full z-40
+        bg-slate-900 border-r border-slate-800">
+
+    <!-- Logo / Entreprise -->
+    <div class="px-5 py-5 border-b border-slate-800">
+
+      <div class="flex flex-col items-center">
+
+    <div class="flex items-center gap-2">
+        {% if params_entreprise.logo %}
+        <img
+            src="{{ params_entreprise.logo.url }}"
+            alt="{{ params_entreprise.nom_entreprise }}"
+            class="h-10 w-auto rounded-lg"
+        >
+        {% else %}
+        <img
+            src="{% static 'images/logo_kis_planner_master.png' %}"
+            alt="KIS Planner"
+            class="h-10 w-10"
+        >
+        {% endif %}
+        <span class="text-white font-bold text-lg">
+            KIS Planner
+        </span>
+    </div>
+    
+</div>
+
+      <div class="mt-3 text-center">
+        <p class="font-semibold text-sm text-white truncate">
+          {% if params_entreprise %}
+            {{ params_entreprise.nom_entreprise }}
+          {% else %}
+            KIS Planner
+          {% endif %}
+        </p>
+
+        <p class="text-xs text-slate-400 truncate">
+          {% if params_entreprise %}
+            {{ params_entreprise.activite }}
+          {% else %}
+            Gestion des interventions et facturation
+          {% endif %}
+        </p>
+      </div>
+
+    </div>
+
+    <!-- Navigation -->
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+      {% include "partials/nav_links.html" %}
+    </nav>
+
+    <!-- Utilisateur connecté -->
+    <div class="px-4 py-4 border-t border-slate-800">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-full bg-blue-700 flex items-center justify-center text-sm font-bold shrink-0">
+          {{ user.first_name|first|upper }}{{ user.last_name|first|upper }}
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium text-white truncate">{{ user.get_full_name|default:user.username }}</p>
+          <p class="text-xs text-slate-400">
+            {% if est_gerant %}Gérant{% else %}Technicien{% endif %}
+          </p>
+        </div>
+        <a href="{% url 'a_propos' %}" title="À propos"
+           class="text-slate-500 hover:text-blue-400 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <header class="lg:hidden fixed top-0 left-0 right-0 z-30 bg-slate-900/95 backdrop-blur
+                 border-b border-slate-800 flex items-center justify-between px-3 overflow-hidden">
+    <div class="flex items-center gap-2 min-w-0 flex-1 mr-2 h-full">
+      {% if params_entreprise.logo %}
+        <img src="{{ params_entreprise.logo.url }}" alt="Logo" class="h-8 w-8 rounded-lg shrink-0 object-cover border border-slate-800">
+      {% else %}
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/>
+          </svg>
+        </div>
+      {% endif %}
+      <span class="font-bold text-[13px] text-white truncate uppercase tracking-tight">
+        {% if params_entreprise %}{{ params_entreprise.nom_entreprise }}{% else %}KIS Planner{% endif %}
+      </span>
+    </div>
+    <div class="flex items-center gap-1 shrink-0 h-full">
+      {% if est_gerant %}
+      <a href="{% url 'parametres' %}" class="text-slate-400 hover:text-blue-400 transition-colors p-2" title="Paramètres">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+      </a>
+      {% endif %}
+      <a href="{% url 'a_propos' %}" class="text-slate-500 hover:text-blue-400 transition-colors p-2" title="À propos">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- ══════════════════════════════════════════
+       CONTENU PRINCIPAL
+  ══════════════════════════════════════════ -->
+  <main id="main-content" class="lg:ml-[260px] pb-20 lg:pb-6 min-h-screen">
+    <div class="px-4 py-5 lg:px-8 lg:py-7 max-w-5xl mx-auto">
+        {% block content %}{% endblock %}
+    </div>
+</main>
+
+  <!-- ══════════════════════════════════════════
+       BOTTOM NAV (mobile uniquement)
+  ══════════════════════════════════════════ -->
+  <nav id="bottom-nav"
+    class="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-slate-900/95 backdrop-blur
+           border-t border-slate-800 flex items-center justify-around px-2 h-16">
+    <a href="{% url 'dashboard' %}" class="flex flex-col items-center gap-0.5 p-2 text-slate-400 hover:text-blue-400 transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+      </svg>
+      <span class="text-[10px]">Accueil</span>
+    </a>
+    <a href="{% url 'liste_rdv' %}" class="flex flex-col items-center gap-0.5 p-2 text-slate-400 hover:text-blue-400 transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+      </svg>
+      <span class="text-[10px]">RDV</span>
+    </a>
+    <a href="{% url 'liste_factures' %}" class="flex flex-col items-center gap-0.5 p-2 text-slate-400 hover:text-blue-400 transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+      </svg>
+      <span class="text-[10px]">Factures</span>
+    </a>
+    <a href="{% url 'liste_livraisons' %}" class="flex flex-col items-center gap-0.5 p-2 text-slate-400 hover:text-blue-400 transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+      </svg>
+      <span class="text-[10px]">Livraisons</span>
+    </a>
+    {% if est_gerant %}
+    <a href="{% url 'liste_clients' %}" class="flex flex-col items-center gap-0.5 p-2 text-slate-400 hover:text-blue-400 transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+      </svg>
+      <span class="text-[10px]">Clients</span>
+    </a>
+    {% endif %}
+  </nav>
+
+  {% else %}
+<!-- Non connecté -->
+<main
+    class="min-h-screen flex items-center justify-center p-4 bg-cover bg-center bg-no-repeat relative"
+    style="background-image:url('{% static 'images/login_1200x800.png' %}')"
+>
+
+    <!-- voile sombre -->
+    <div class="absolute inset-0 bg-slate-950/70"></div>
+
+    <!-- contenu -->
+    <div class="relative z-10 w-full max-w-md">
+        {% block login_content %}{% endblock %}
+    </div>
+
+</main>
+{% endif %}
+
+  <!-- ══════════════════════════════════════════
+       TOAST CONTAINER (Django Messages via HTMX)
+  ══════════════════════════════════════════ -->
+  <div id="toast-container" aria-live="polite" aria-atomic="false">
+    {% include "partials/toast_messages.html" %}
+  </div>
+
+  <!-- ══════════════════════════════════════════
+       HTMX : Injecter les toasts après chaque swap
+  ══════════════════════════════════════════ -->
+  <script>
+    // Auto-dismiss des toasts
+    function initToasts() {
+      document.querySelectorAll('.toast-item:not([data-init])').forEach(function(toast) {
+        toast.setAttribute('data-init', '1');
+        var delay = parseInt(toast.getAttribute('data-delay') || '4000');
+        setTimeout(function() {
+          toast.classList.add('hiding');
+          setTimeout(function() { toast.remove(); }, 300);
+        }, delay);
+
+        // Fermeture manuelle
+        var btn = toast.querySelector('[data-close]');
+        if (btn) {
+          btn.addEventListener('click', function() {
+            toast.classList.add('hiding');
+            setTimeout(function() { toast.remove(); }, 300);
+          });
+        }
+      });
+    }
+
+    // Initialisation au chargement
+    document.addEventListener('DOMContentLoaded', initToasts);
+
+    // Après chaque swap HTMX, re-scanner les nouveaux toasts
+    document.addEventListener('htmx:afterSwap', function(evt) {
+      initToasts();
+      // Si la réponse HTMX contient des messages dans l'OOB slot
+      var container = document.getElementById('toast-container');
+      if (container) { initToasts(); }
+    });
+
+    // HTMX : ajouter le header CSRF automatiquement
+    document.addEventListener('htmx:configRequest', function(evt) {
+      var csrfToken = document.cookie.split('; ')
+        .find(function(row) { return row.startsWith('csrftoken='); });
+      if (csrfToken) {
+        evt.detail.headers['X-CSRFToken'] = csrfToken.split('=')[1];
+      }
+    });
+  </script>
+
+  {% block extra_scripts %}{% endblock %}
+  <script>
+  // ── Enregistrement du Service Worker (PWA) ─
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function() {
+      navigator.serviceWorker.register('/static/pwa/service-worker.js')
+        .then(reg => console.log('SW enregistré:', reg.scope))
+        .catch(err => console.log('SW erreur:', err));
+    });
+  }
+
+  // ── Bannière "Installer l'app" sur Android ─
+  let deferredPrompt;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    // Afficher la bannière d'installation discrète
+    const banner = document.getElementById('pwa-install-banner');
+    if (banner) banner.classList.remove('hidden');
+  });
+
+  function installerPWA() {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(() => {
+        deferredPrompt = null;
+        const banner = document.getElementById('pwa-install-banner');
+        if (banner) banner.classList.add('hidden');
+      });
+    }
+  }
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+  });
+</script>
+</body>
+</html>

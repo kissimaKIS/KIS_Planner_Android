@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}{{ facture.numero }}{% endblock %}
+
+{% block content %}
+<a href="{% url 'liste_factures' %}" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5 transition-colors">
+  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+  </svg>
+  Retour
+</a>
+
+<!-- En-tête facture -->
+<div class="glass-card rounded-2xl p-5 mb-4">
+  <div class="flex items-start justify-between gap-3 mb-4">
+    <div>
+      <span class="text-[11px] font-bold uppercase tracking-widest text-slate-500">
+        {{ facture.get_type_document_display }}
+      </span>
+      <h1 class="text-xl font-bold text-white font-mono mt-1">{{ facture.numero }}</h1>
+      <p class="text-slate-400 text-sm mt-0.5">Émise le {{ facture.date_emission|date:"d/m/Y" }}</p>
+    </div>
+    <div class="shrink-0">
+    {% include "partials/facture_statut.html" %}
+</div>
+  </div>
+
+  <!-- Montants -->
+  <div class="bg-slate-800/60 rounded-xl divide-y divide-slate-700/50">
+    <div class="flex justify-between items-center px-4 py-3">
+      <span class="text-sm text-slate-400">Montant HT</span>
+      <span class="text-sm text-white font-medium">{{ facture.montant_ht }} {{ params.symbole_devise }}</span>
+    </div>
+    <div class="flex justify-between items-center px-4 py-3">
+      <span class="text-sm text-slate-400">TVA ({{ facture.taux_tva_applique }}%)</span>
+      <span class="text-sm text-white">{{ facture.montant_tva }} {{ params.symbole_devise }}</span>
+    </div>
+    <div class="flex justify-between items-center px-4 py-3 bg-blue-900/20 rounded-b-xl">
+      <span class="text-base font-bold text-white">TOTAL TTC</span>
+      <span class="text-xl font-bold text-blue-400">{{ facture.montant_ttc }} {{ params.symbole_devise }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Infos client & technicien -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+  <div class="glass-card rounded-2xl p-4">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Client</p>
+    <p class="font-semibold text-white text-sm">{{ facture.client.nom_complet }}</p>
+    {% if facture.client.entreprise %}<p class="text-xs text-slate-400">{{ facture.client.entreprise }}</p>{% endif %}
+    {% if facture.client.telephone %}
+      <a href="tel:{{ facture.client.telephone }}" class="text-xs text-blue-400 block mt-1">{{ facture.client.telephone }}</a>
+    {% endif %}
+    {% if facture.client.adresse %}<p class="text-xs text-slate-400 mt-0.5">{{ facture.client.adresse }}</p>{% endif %}
+  </div>
+
+  <div class="glass-card rounded-2xl p-4">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Prestataire</p>
+    <p class="font-semibold text-white text-sm">{{ params.nom_entreprise }}</p>
+    {% if params.responsable %}<p class="text-xs text-slate-400">{{ params.responsable }}</p>{% endif %}
+    {% if params.telephone %}<p class="text-xs text-slate-400 mt-1">{{ params.telephone }}</p>{% endif %}
+    {% if params.siret %}<p class="text-xs text-slate-400">SIRET : {{ params.siret }}</p>{% endif %}
+  </div>
+</div>
+
+<!-- Description -->
+<div class="glass-card rounded-2xl p-4 mb-4">
+  <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Prestations</p>
+  <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">{{ facture.description_travaux }}</p>
+</div>
+
+<!-- Paiement & RDV -->
+{% if facture.moyen_paiement or facture.rendez_vous or facture.date_echeance %}
+<div class="glass-card rounded-2xl p-4 mb-4 space-y-2">
+  {% if facture.date_echeance %}
+  <div class="flex justify-between text-sm">
+    <span class="text-slate-400">Échéance</span>
+    <span class="text-white">{{ facture.date_echeance|date:"d/m/Y" }}</span>
+  </div>
+  {% endif %}
+  {% if facture.moyen_paiement %}
+  <div class="flex justify-between text-sm">
+    <span class="text-slate-400">Règlement</span>
+    <span class="text-white">{{ facture.get_moyen_paiement_display }}</span>
+  </div>
+  {% endif %}
+  {% if facture.date_paiement %}
+  <div class="flex justify-between text-sm">
+    <span class="text-slate-400">Payé le</span>
+    <span class="text-emerald-400 font-medium">{{ facture.date_paiement|date:"d/m/Y" }}</span>
+  </div>
+  {% endif %}
+  {% if facture.rendez_vous %}
+  <div class="flex justify-between text-sm">
+    <span class="text-slate-400">RDV associé</span>
+    <a href="{% url 'detail_rdv' facture.rendez_vous.pk %}" class="text-blue-400 hover:text-blue-300">
+      {{ facture.rendez_vous.titre|truncatechars:30 }} →
+    </a>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Changement de statut HTMX -->
+{% if est_gerant or facture.statut == 'emise' %}
+<div id="zone-statut-{{ facture.pk }}"
+     class="glass-card rounded-2xl p-4 mb-4">
+  <p class="text-xs font-semibold text-slate-400 mb-3">Changer le statut</p>
+  <div class="flex flex-wrap gap-2">
+    {% if facture.statut != 'emise' %}
+    <button
+      hx-post="{% url 'htmx_statut_facture' facture.pk %}"
+      hx-vals='{"statut": "emise"}'
+      hx-target="#zone-statut-{{ facture.pk }}"
+      hx-swap="outerHTML"
+      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+      class="text-xs bg-blue-700/60 hover:bg-blue-700 text-blue-200 px-3 py-2 rounded-xl font-medium transition-all">
+      Marquer Émise
+    </button>
+    {% endif %}
+    {% if facture.statut != 'payee' %}
+    <button
+      hx-post="{% url 'htmx_statut_facture' facture.pk %}"
+      hx-vals='{"statut": "payee"}'
+      hx-target="#zone-statut-{{ facture.pk }}"
+      hx-swap="outerHTML"
+      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+      class="text-xs bg-emerald-700/60 hover:bg-emerald-700 text-emerald-200 px-3 py-2 rounded-xl font-medium transition-all">
+      ✅ Marquer Payée
+    </button>
+    {% endif %}
+    {% if est_gerant and facture.statut != 'annulee' %}
+    <button
+      hx-post="{% url 'htmx_statut_facture' facture.pk %}"
+      hx-vals='{"statut": "annulee"}'
+      hx-target="#zone-statut-{{ facture.pk }}"
+      hx-swap="outerHTML"
+      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+      class="text-xs bg-red-900/40 hover:bg-red-900/70 text-red-300 px-3 py-2 rounded-xl font-medium transition-all">
+      Annuler
+    </button>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ── BOUTONS PRINCIPAUX ─────────────────── -->
+<div class="space-y-2">
+  <!-- Télécharger PDF -->
+  <a href="{% url 'telecharger_pdf' facture.pk %}"
+     class="flex items-center justify-center gap-2 w-full bg-slate-700 hover:bg-slate-600
+            text-white font-semibold py-3.5 rounded-2xl transition-all text-sm">
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+    </svg>
+    Télécharger PDF
+  </a>
+
+  <!-- Partager via WhatsApp -->
+  {% if facture.client.numero_whatsapp %}
+  <a href="{{ lien_whatsapp }}" target="_blank" rel="noopener"
+     class="flex items-center justify-center gap-2 w-full bg-[#25D366] hover:bg-[#1aaa52]
+            text-white font-semibold py-3.5 rounded-2xl transition-all text-sm shadow-lg shadow-green-900/20">
+    <!-- Icône WhatsApp SVG -->
+    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+      <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+    </svg>
+    Partager via WhatsApp
+  </a>
+  {% endif %}
+</div>
+
+{% endblock %}

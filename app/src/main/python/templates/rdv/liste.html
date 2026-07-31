@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Rendez-vous{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-white">Rendez-vous</h1>
+    <p class="text-slate-400 text-sm mt-1">{{ rdv_liste.count }} résultat{{ rdv_liste.count|pluralize }}</p>
+  </div>
+  {% if est_gerant %}
+  <a href="{% url 'creer_rdv' %}"
+     class="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold
+            px-4 py-2.5 rounded-xl transition-all shadow-lg shadow-blue-900/20">
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+    </svg>
+    Nouveau
+  </a>
+  {% endif %}
+</div>
+
+<!-- Filtres -->
+<div class="glass-card rounded-2xl p-4 mb-5">
+  <form method="get" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <input type="date" name="date" value="{{ filtre_date }}"
+      class="col-span-2 lg:col-span-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm
+             focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+    <select name="statut"
+      class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm
+             focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <option value="">Tous les statuts</option>
+      {% for val, label in statut_choices %}
+        <option value="{{ val }}" {% if filtre_statut == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+
+    {% if est_gerant and techniciens %}
+    <select name="technicien"
+      class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm
+             focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <option value="">Tous les techniciens</option>
+      {% for tech in techniciens %}
+        <option value="{{ tech.pk }}">{{ tech.nom_complet }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+
+    <button type="submit"
+      class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium py-2 px-4 rounded-xl transition-all">
+      Filtrer
+    </button>
+  </form>
+</div>
+
+<!-- Liste des RDV -->
+{% if rdv_liste %}
+<div class="space-y-2">
+  {% for rdv in rdv_liste %}
+  <div class="glass-card rounded-2xl p-4 hover:border-slate-700 border border-transparent transition-all">
+    <div class="flex items-start gap-3">
+      <!-- Date/heure bloc -->
+      <div class="shrink-0 text-center bg-slate-800 rounded-xl p-2 min-w-[52px]">
+        <p class="font-mono text-xs text-slate-400">{{ rdv.date_debut|date:"d/m" }}</p>
+        <p class="font-mono text-sm font-bold text-blue-400">{{ rdv.date_debut|time:"H:i" }}</p>
+      </div>
+
+      <div class="flex-1 min-w-0">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="font-semibold text-white text-sm leading-tight truncate">{{ rdv.titre }}</h3>
+            <p class="text-xs text-slate-400 mt-0.5">{{ rdv.client.nom_complet }}</p>
+            {% if est_gerant %}
+              <p class="text-xs text-blue-400/70 mt-0.5">{{ rdv.technicien.nom_complet }}</p>
+            {% endif %}
+          </div>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full
+              {% if rdv.statut == 'planifie' %}bg-blue-900/60 text-blue-300
+              {% elif rdv.statut == 'en_cours' %}bg-amber-900/60 text-amber-300
+              {% elif rdv.statut == 'termine' %}bg-emerald-900/60 text-emerald-300
+              {% elif rdv.statut == 'annule' %}bg-red-900/60 text-red-300
+              {% else %}bg-slate-700 text-slate-300{% endif %}">
+              {{ rdv.get_statut_display }}
+            </span>
+            {% if rdv.priorite != 'normale' %}
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full
+              {% if rdv.priorite == 'urgente' %}bg-red-900/60 text-red-300{% else %}bg-amber-900/60 text-amber-300{% endif %}">
+              {{ rdv.get_priorite_display }}
+            </span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="mt-2 flex flex-wrap gap-3">
+          <a href="{% url 'detail_rdv' rdv.pk %}" class="text-xs text-blue-400 hover:text-blue-300 font-medium">Voir →</a>
+          {% if est_gerant and rdv.statut != 'annule' %}
+          <a href="{% url 'modifier_rdv' rdv.pk %}"
+            class="text-xs text-amber-400 hover:text-amber-300 font-medium">
+            Modifier
+          </a>
+
+          <a href="{% url 'annuler_rdv' rdv.pk %}"
+            onclick="return confirm('Annuler ce rendez-vous ?')"
+            class="text-xs text-red-400 hover:text-red-300 font-medium">
+            Annuler
+          </a>
+          {% endif %}
+          {% if rdv.peut_facturer %}
+            <a href="{% url 'creer_facture_rdv' rdv.pk %}" class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">+ Facture</a>
+          {% elif rdv.facture_associee %}
+            <a href="{% url 'detail_facture' rdv.facture_associee.pk %}" class="text-xs text-slate-400 hover:text-slate-300">📄 Facture</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="glass-card rounded-2xl p-10 text-center">
+  <p class="text-4xl mb-3">📅</p>
+  <p class="text-slate-400">Aucun rendez-vous trouvé</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.kisplanner.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.kisplanner.app"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+
+        ndk {
+            // Chaquopy a besoin de savoir pour quelles architectures embarquer Python
+            // Note: Python 3.12+ ne supporte que les ABIs 64-bit
+            abiFilters "arm64-v8a", "x86_64"
+        }
+
+        python {
+            version "3.12"
+            // Dépendances Python installées dans l'app (via pip, hors-ligne une fois construites)
+            pip {
+                install "django==5.0.6"
+                install "whitenoise==6.6.0"
+                install "reportlab==4.1.0"
+                install "python-decouple==3.8"
+                install "tzdata"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // L'app Django complète (manage.py, techplanner/, core/, templates/, static/, staticfiles/, media/)
+    // est copiée dans src/main/python par le script de packaging.
+    sourceSets {
+        main {
+            python {
+                srcDirs = ["src/main/python"]
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.core:core-ktx:1.12.0'
+    implementation 'androidx.activity:activity-ktx:1.8.2'
+    implementation "androidx.work:work-runtime-ktx:2.11.2"
+}
