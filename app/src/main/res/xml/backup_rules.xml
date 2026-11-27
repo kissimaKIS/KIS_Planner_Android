@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sauvegarde Android (Android 11 et moins) : on exclut tout ce qui est secret ou lié à l'appareil. -->
+<full-backup-content>
+    <exclude domain="file" path="secret.key" />
+    <exclude domain="file" path="licence.dat" />
+    <exclude domain="file" path="sys_cache.bin" />
+    <exclude domain="file" path="tmp" />
+    <exclude domain="cache" path="." />
+</full-backup-content>

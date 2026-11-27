@@ -100,11 +100,11 @@
             Modifier
           </a>
 
-          <a href="{% url 'annuler_rdv' rdv.pk %}"
-            onclick="return confirm('Annuler ce rendez-vous ?')"
-            class="text-xs text-red-400 hover:text-red-300 font-medium">
-            Annuler
-          </a>
+          <form method="post" action="{% url 'annuler_rdv' rdv.pk %}" class="inline"
+                onsubmit="return confirm('Annuler ce rendez-vous ?')">
+            {% csrf_token %}
+            <button type="submit" class="text-xs text-red-400 hover:text-red-300 font-medium">Annuler</button>
+          </form>
           {% endif %}
           {% if rdv.peut_facturer %}
             <a href="{% url 'creer_facture_rdv' rdv.pk %}" class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">+ Facture</a>

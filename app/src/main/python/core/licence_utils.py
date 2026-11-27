@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -52,7 +53,7 @@ def generate_license_fingerprint(key):
 # CHECK LICENCE
 # =========================
 
-def check_license():
+def _verifier_licence():
     license_file = get_license_file()
     clock_file = get_clock_file()
 
@@ -106,12 +107,56 @@ def check_license():
         print("ERREUR CHECK LICENSE:", e)
         return False
 
+
+# =========================
+# CACHE DE VÉRIFICATION
+# =========================
+# check_license() est appelée par le middleware à CHAQUE requête HTTP. Un résultat positif est
+# gardé 60 s, mais seulement tant que le fichier de licence n'a pas changé (date de modification
+# et taille) : supprimer ou remplacer la licence est donc pris en compte immédiatement.
+
+DUREE_CACHE_SECONDES = 60
+_CACHE = {"jusqua": 0.0, "signature": None}
+
+
+def _signature_licence():
+    try:
+        st = get_license_file().stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _invalider_cache():
+    _CACHE["jusqua"] = 0.0
+    _CACHE["signature"] = None
+
+
+def check_license():
+    signature = _signature_licence()
+    maintenant = time.monotonic()
+    if signature is not None and signature == _CACHE["signature"] and maintenant < _CACHE["jusqua"]:
+        return True
+    ok = _verifier_licence()
+    if ok:
+        _CACHE["signature"] = signature
+        _CACHE["jusqua"] = maintenant + DUREE_CACHE_SECONDES
+    else:
+        _invalider_cache()
+    return ok
+
 def save_clock(key):
     clock_file = get_clock_file()
     data = {
         "last_date": datetime.now().strftime("%Y-%m-%d"),
         "fingerprint": generate_license_fingerprint(key)
     }
+    # Pas de réécriture inutile : cette fonction est appelée à chaque vérification.
+    try:
+        if json.loads(clock_file.read_text()) == data:
+            return
+    except Exception:
+        pass
     clock_file.write_text(json.dumps(data))
 
 # =========================
@@ -132,6 +177,7 @@ def save_license(key):
             "expiry": expiry_date.strftime("%Y-%m-%d")
         }
         get_license_file().write_text(json.dumps(data))
+        _invalider_cache()
         save_clock(key)
         return True
     except:

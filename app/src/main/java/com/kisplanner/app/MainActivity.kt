@@ -15,6 +15,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -22,6 +23,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -44,8 +46,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var statutTexte: TextView
 
-    private val SERVEUR_URL = "http://127.0.0.1:8000/"
     private val TAG = "KisPlanner"
+
+    /** Chemin local à ouvrir une fois le serveur prêt (ex. "/rdv/12/", depuis une notification). */
+    private var cheminAOuvrir: String = "/"
 
     private var doubleBackToExitPressedOnce = false
 
@@ -69,9 +73,28 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webview)
         statutTexte = findViewById(R.id.statut_demarrage)
 
+        cheminAOuvrir = lireCheminDemande(intent)
+
         configurerWebView()
+        configurerRetour()
         demarrerDjangoPuisCharger()
         initNotifications()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        cheminAOuvrir = lireCheminDemande(intent)
+        // Si le serveur tourne déjà, on ouvre directement la page demandée.
+        if (ServeurLocal.demarre && webView.visibility == View.VISIBLE) {
+            webView.loadUrl(ServeurLocal.urlBootstrap(cheminAOuvrir))
+        }
+    }
+
+    /** Chemin local transmis par une notification ; tout ce qui n'est pas un chemin local est ignoré. */
+    private fun lireCheminDemande(intent: Intent?): String {
+        val chemin = intent?.getStringExtra(EXTRA_OUVRIR) ?: return "/"
+        return if (chemin.startsWith("/") && !chemin.startsWith("//")) chemin else "/"
     }
 
     private fun initNotifications() {
@@ -123,7 +146,8 @@ class MainActivity : AppCompatActivity() {
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
-        webView.settings.allowFileAccess = true
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
                 if (url.startsWith("whatsapp://") || url.startsWith("https://wa.me") || url.contains("whatsapp.com")) {
@@ -157,9 +181,9 @@ class MainActivity : AppCompatActivity() {
                 failingUrl: String
             ) {
                 // Si l'erreur concerne le serveur local, on retente le chargement
-                if (failingUrl.startsWith(SERVEUR_URL)) {
+                if (ServeurLocal.port != 0 && failingUrl.startsWith(ServeurLocal.url)) {
                     Handler(Looper.getMainLooper()).postDelayed({
-                        webView.loadUrl(SERVEUR_URL)
+                        webView.loadUrl(ServeurLocal.urlBootstrap(cheminAOuvrir))
                     }, 2000)
                 }
             }
@@ -206,6 +230,8 @@ class MainActivity : AppCompatActivity() {
 
                 val connexion = URL(url).openConnection() as HttpURLConnection
                 connexion.connectTimeout = 5000
+                // Le serveur exige le cookie d'accès de la WebView.
+                CookieManager.getInstance().getCookie(url)?.let { connexion.setRequestProperty("Cookie", it) }
                 connexion.inputStream.use { entree ->
                     FileOutputStream(fichierDestination).use { sortie ->
                         entree.copyTo(sortie)
@@ -255,17 +281,21 @@ class MainActivity : AppCompatActivity() {
 
         Thread {
             try {
-                if (!Python.isStarted()) {
-                    Python.start(AndroidPlatform(this))
-                }
-                val python = Python.getInstance()
-                val module = python.getModule("android_server")
+                if (!ServeurLocal.demarre) {
+                    if (!Python.isStarted()) {
+                        Python.start(AndroidPlatform(this))
+                    }
+                    val python = Python.getInstance()
+                    val module = python.getModule("android_server")
 
-                // Dossier privé et inscriptible de l'app (survit aux mises à jour)
-                val dataDir = filesDir.absolutePath
-                val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
-                
-                module.callAttr("start", dataDir, androidId)
+                    // Dossier privé et inscriptible de l'app (survit aux mises à jour)
+                    val dataDir = filesDir.absolutePath
+                    val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+
+                    ServeurLocal.port = ServeurLocal.trouverPortLibre()
+                    module.callAttr("start", dataDir, androidId, ServeurLocal.port, ServeurLocal.jeton)
+                    ServeurLocal.demarre = true
+                }
 
                 attendreServeurPuisCharger()
             } catch (e: PyException) {
@@ -281,11 +311,12 @@ class MainActivity : AppCompatActivity() {
         var pret = false
         var tentatives = 0
 
-        while (!pret && tentatives < 40) {
+        while (!pret && tentatives < 120) {
             try {
-                val connexion = URL(SERVEUR_URL).openConnection() as HttpURLConnection
+                val connexion = URL(ServeurLocal.url).openConnection() as HttpURLConnection
                 connexion.connectTimeout = 500
                 connexion.requestMethod = "GET"
+                // 403 = le serveur répond (il refuse simplement les requêtes sans jeton).
                 pret = connexion.responseCode in 200..499
                 connexion.disconnect()
             } catch (e: Exception) {
@@ -301,7 +332,7 @@ class MainActivity : AppCompatActivity() {
             if (pret) {
                 statutTexte.visibility = View.GONE
                 webView.visibility = View.VISIBLE
-                webView.loadUrl(SERVEUR_URL)
+                webView.loadUrl(ServeurLocal.urlBootstrap(cheminAOuvrir))
             } else {
                 afficherErreur(getString(R.string.erreur_demarrage))
             }
@@ -314,24 +345,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onBackPressed() {
-        val currentUrl = webView.url ?: ""
-        
-        // Liste des URL considérées comme "Accueil" (où Retour doit demander à quitter)
-        val routesAccueil = listOf(
-            "/dashboard/",
-            "/dashboard",
-            "/connexion/",
-            "127.0.0.1:8000/",
-            "localhost:8000/"
-        )
-        
-        val currentPath = currentUrl.substringAfter("8000")
-        val estSurAccueil = routesAccueil.any { currentUrl.endsWith(it) || currentPath == it || currentUrl.endsWith(":8000") }
+    private fun configurerRetour() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                gererRetour()
+            }
+        })
+    }
+
+    private fun gererRetour() {
+        val urlCourante = webView.url ?: ""
+        val chemin = Uri.parse(urlCourante).path ?: "/"
+
+        // Pages d'accueil : Retour demande à quitter au lieu de remonter l'historique
+        val estSurAccueil = chemin == "/" || chemin == "/dashboard/" || chemin == "/connexion/"
 
         // Si on est sur "Créer client" et qu'on vient du flux RDV, Retour ramène au RDV
-        if (currentPath.contains("clients/creer/") && currentUrl.contains("source=rdv")) {
-            webView.loadUrl(SERVEUR_URL + "rdv/creer/")
+        if (chemin.startsWith("/clients/creer/") && urlCourante.contains("source=rdv")) {
+            webView.loadUrl(ServeurLocal.url + "rdv/creer/")
             return
         }
 
@@ -339,16 +370,21 @@ class MainActivity : AppCompatActivity() {
             webView.goBack()
         } else {
             if (doubleBackToExitPressedOnce) {
-                super.onBackPressed()
+                finish()
                 return
             }
 
-            this.doubleBackToExitPressedOnce = true
+            doubleBackToExitPressedOnce = true
             Toast.makeText(this, "Appuyez à nouveau pour quitter", Toast.LENGTH_SHORT).show()
 
             Handler(Looper.getMainLooper()).postDelayed({
                 doubleBackToExitPressedOnce = false
             }, 2000)
         }
+    }
+
+    companion object {
+        /** Extra d'Intent : chemin local à ouvrir (ex. "/rdv/12/"). */
+        const val EXTRA_OUVRIR = "kis_ouvrir_chemin"
     }
 }

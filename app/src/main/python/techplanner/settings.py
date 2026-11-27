@@ -13,17 +13,44 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SÉCURITÉ
 # ─────────────────────────────────────────────
 
-SECRET_KEY = config(
-    'SECRET_KEY',
-    default='django-insecure-changez-moi-en-production-avec-une-vraie-cle'
-)
+# Dossier de données (fourni par l'app Android via KIS_DATA_DIR ; sinon BASE_DIR sur PC)
+DATA_DIR = Path(config('KIS_DATA_DIR', default=str(BASE_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def _cle_secrete():
+    """Clé secrète propre à chaque installation (jamais une valeur publique en dur).
+
+    Priorité à la variable SECRET_KEY ; sinon une clé aléatoire est générée au premier
+    lancement et conservée dans le dossier de données (les sessions survivent ainsi
+    aux redémarrages)."""
+    depuis_env = config('SECRET_KEY', default='')
+    if depuis_env:
+        return depuis_env
+    import secrets
+    fichier = DATA_DIR / 'secret.key'
+    try:
+        if fichier.exists():
+            valeur = fichier.read_text(encoding='utf-8').strip()
+            if valeur:
+                return valeur
+        valeur = secrets.token_urlsafe(64)
+        fichier.write_text(valeur, encoding='utf-8')
+        return valeur
+    except OSError:
+        return secrets.token_urlsafe(64)
+
+
+SECRET_KEY = _cle_secrete()
+
+# Jamais de mode debug par défaut : il afficherait du code et des variables en cas d'erreur.
 DEBUG = config('DEBUG', default=False, cast=bool)
 
-ALLOWED_HOSTS = config(
-    'ALLOWED_HOSTS',
-    default='*'
-).split(',')
+# Le serveur n'est joignable que depuis l'appareil lui-même.
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='127.0.0.1,localhost').split(',')
+
+APP_VERSION = '1.1.0'   # version commerciale (affichée)
+APP_BUILD = 2           # numéro de build = versionCode Android (build.gradle)
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
@@ -51,6 +78,7 @@ MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
 
+    'core.middleware.LocalTokenMiddleware',
     'core.middleware.LicenceMiddleware',
 
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -100,9 +128,6 @@ WSGI_APPLICATION = 'techplanner.wsgi.application'
 # Version Android : SQLite, stockée dans un dossier inscriptible
 # fourni par l'app Android (KIS_DATA_DIR). En dehors d'Android
 # (tests sur PC), on retombe simplement dans BASE_DIR.
-
-DATA_DIR = Path(config('KIS_DATA_DIR', default=str(BASE_DIR)))
-DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASES = {
     'default': {
@@ -154,6 +179,9 @@ STATICFILES_DIRS = [
     BASE_DIR / 'static'
 ]
 
+# Sert les fichiers de static/ directement (DEBUG est désactivé, donc pas de serveur de dev).
+WHITENOISE_USE_FINDERS = True
+
 STATICFILES_STORAGE = (
     'whitenoise.storage.StaticFilesStorage'
 )
@@ -198,12 +226,11 @@ MESSAGE_TAGS = {
 # CSRF
 # ─────────────────────────────────────────────
 
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost',
-    'http://localhost:8000',
-    'http://127.0.0.1',
-    'http://127.0.0.1:8000',
-]
+# Le port est choisi au hasard à chaque démarrage : Django accepte l'origine de sa propre
+# requête (Host = Origin) ; rien à lister ici.
+CSRF_TRUSTED_ORIGINS = []
+CSRF_COOKIE_SAMESITE = 'Strict'
+SESSION_COOKIE_SAMESITE = 'Strict'
 
 # ─────────────────────────────────────────────
 # SESSION

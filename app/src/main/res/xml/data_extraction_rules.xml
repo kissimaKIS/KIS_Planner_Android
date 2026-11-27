@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ : mêmes exclusions pour la sauvegarde cloud et le transfert d'appareil. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="secret.key" />
+        <exclude domain="file" path="licence.dat" />
+        <exclude domain="file" path="sys_cache.bin" />
+        <exclude domain="file" path="tmp" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="secret.key" />
+        <exclude domain="file" path="licence.dat" />
+        <exclude domain="file" path="sys_cache.bin" />
+        <exclude domain="file" path="tmp" />
+    </device-transfer>
+</data-extraction-rules>

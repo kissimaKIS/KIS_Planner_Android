@@ -28,3 +28,6 @@ app/src/main/python/backups/
 # Artifacts & Temporary
 .artifacts/
 kis_subscription/
+
+secret.key
+tmp/

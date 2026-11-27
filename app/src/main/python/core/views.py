@@ -9,15 +9,13 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User, Group
 from django.contrib import messages
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
 from django.db.models import Q, Sum, Count
 from decimal import Decimal
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from .backup_utils import creer_sauvegarde
-from .backup_utils import restaurer_sauvegarde
 from .models import (
     ParametresEntreprise, ProfilTechnicien,
     Client, RendezVous, DevisFacture, Livraison
@@ -26,8 +24,13 @@ from django.conf import settings
 from .pdf_generator import generer_pdf_facture
 from .decorators import gerant_required
 from .backup_utils import (
+    SauvegardeInvalide,
+    creer_sauvegarde,
     creer_sauvegarde_auto,
+    lister_sauvegardes,
     nettoyer_anciennes_sauvegardes,
+    resoudre_sauvegarde,
+    restaurer_sauvegarde,
 )
 
 
@@ -405,6 +408,7 @@ def vue_modifier_rdv(request, rdv_id):
 
 @login_required
 @gerant_required
+@require_POST
 def annuler_rdv(request, pk):
 
     rdv = get_object_or_404(
@@ -976,95 +980,54 @@ def htmx_calculer_ttc(request):
 # SAUVEGARDES
 # ─────────────────────────────────────────────
 @login_required
+@gerant_required
 def vue_sauvegardes(request):
-    # Nettoyage automatique au chargement (on garde les 15 plus récentes)
     try:
-        nettoyer_anciennes_sauvegardes(nb_max=15)
-    except:
+        nettoyer_anciennes_sauvegardes()
+    except Exception:
         pass
 
     if request.method == "POST":
         try:
             creer_sauvegarde("manuel")
-            messages.success(
-                request,
-                "✅ Sauvegarde créée avec succès."
-            )
+            messages.success(request, "✅ Sauvegarde créée avec succès.")
             return redirect("sauvegardes")
-
         except Exception as e:
-            messages.error(
-                request,
-                f"❌ {e}"
-            )
+            messages.error(request, f"❌ {e}")
 
-    backup_root = Path(settings.DATA_DIR) / "backups"
-   
-    sauvegardes_manuel = []
+    return render(request, "parametres/sauvegardes.html", {
+        "sauvegardes_manuel": lister_sauvegardes("manuel"),
+        "sauvegardes_auto": lister_sauvegardes("auto"),
+    })
 
-    for f in sorted(
-        (backup_root / "manuel").glob("*.sqlite3"),
-        reverse=True
-    ):
-        sauvegardes_manuel.append({
-            "nom": f.name,
-            "taille": round(f.stat().st_size / 1024 / 1024, 2),
-            "date": datetime.fromtimestamp(
-                f.stat().st_mtime
-            ).strftime("%d/%m/%Y %H:%M"),
-            "chemin": str(f),
-        })
 
-    sauvegardes_auto = []
-
-    for f in sorted(
-        (backup_root / "auto").glob("*.sqlite3"),
-        reverse=True
-    ):
-        sauvegardes_auto.append({
-            "nom": f.name,
-            "taille": round(f.stat().st_size / 1024 / 1024, 2),
-            "date": datetime.fromtimestamp(
-                f.stat().st_mtime
-            ).strftime("%d/%m/%Y %H:%M"),
-            "chemin": str(f),
-        })
-
-    context = {
-        "sauvegardes_manuel": sauvegardes_manuel,
-        "sauvegardes_auto": sauvegardes_auto,
-        
-    }
-
-    return render(
-        request,
-        "parametres/sauvegardes.html",
-        context
-    )
 # ─────────────────────────────────────────────
 # RESTAURATION
 # ─────────────────────────────────────────────
+def _appliquer_base(chemin, dossier_securite):
+    """Valide puis applique une sauvegarde, et met le schéma à niveau (une sauvegarde
+    ancienne peut ignorer des migrations récentes)."""
+    from django.core.management import call_command
+    restaurer_sauvegarde(chemin, dossier_securite=dossier_securite)
+    call_command("migrate", interactive=False, verbosity=0)
+
+
 @login_required
+@gerant_required
+@require_POST
 def vue_restaurer_sauvegarde(request):
-
-    if request.method == "POST":
-
-        try:
-            chemin = request.POST.get("chemin")
-            creer_sauvegarde("manuel")
-            restaurer_sauvegarde(chemin)
-
-            logout(request)
-
-            return redirect("connexion")
-
-        except Exception as e:
-
-            messages.error(
-                request,
-                f"❌ {e}"
-            )
-
+    try:
+        chemin = resoudre_sauvegarde(request.POST.get("chemin"))
+        _appliquer_base(chemin, "securite_avant_restauration")
+        messages.success(
+            request,
+            "✅ Données restaurées. Une copie de l'état précédent a été conservée par sécurité.",
+        )
+        return redirect("dashboard")
+    except SauvegardeInvalide as e:
+        messages.error(request, f"❌ {e}")
+    except Exception as e:
+        messages.error(request, f"❌ Restauration impossible : {e}")
     return redirect("sauvegardes")
 
 
@@ -1165,66 +1128,51 @@ def vue_graphiques(request):
 @login_required
 @gerant_required
 def vue_telecharger_sauvegarde(request):
-    """Permet de télécharger un fichier de sauvegarde pour export Cloud."""
-    chemin = request.GET.get('chemin')
-    if not chemin:
+    """Envoie un fichier de sauvegarde (export Cloud). Seul un nom présent dans backups/ est accepté."""
+    try:
+        path = resoudre_sauvegarde(request.GET.get('chemin'))
+    except SauvegardeInvalide as e:
+        messages.error(request, f"❌ {e}")
         return redirect('sauvegardes')
 
-    path = Path(chemin)
-    if not path.exists():
-        messages.error(request, "Fichier introuvable.")
-        return redirect('sauvegardes')
-
-    with open(path, 'rb') as f:
-        response = HttpResponse(f.read(), content_type='application/x-sqlite3')
-        response['Content-Disposition'] = f'attachment; filename="{path.name}"'
-        return response
+    return FileResponse(
+        open(path, 'rb'),
+        as_attachment=True,
+        filename=path.name,
+        content_type='application/x-sqlite3',
+    )
 
 
 @login_required
 @gerant_required
 def vue_importer_sauvegarde_fichier(request):
-    """Reçoit un fichier SQLite et remplace la base actuelle."""
+    """Reçoit un fichier SQLite, le contrôle, puis remplace les données actuelles."""
     if request.method == 'POST' and request.FILES.get('fichier_db'):
         fichier = request.FILES['fichier_db']
 
-        # Validation basique
-        if not fichier.name.endswith('.sqlite3'):
+        if not fichier.name.lower().endswith('.sqlite3'):
             messages.error(request, "Format de fichier invalide. Utilisez un fichier .sqlite3")
             return redirect('sauvegardes')
 
+        tmp_dir = Path(settings.DATA_DIR) / "tmp"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        tmp = tmp_dir / f"import_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sqlite3"
         try:
-            # On fait une sauvegarde de sécurité avant l'import
-            creer_sauvegarde("securite_avant_import")
-
-            # Remplacement de la base
-            from .backup_utils import _chemin_db
-            destination = _chemin_db()
-
-            with open(destination, 'wb+') as dest:
+            with open(tmp, 'wb') as dest:
                 for chunk in fichier.chunks():
                     dest.write(chunk)
-
-            # Page de transition pour éviter l'écran d'erreur de connexion
-            return HttpResponse(
-                '<!DOCTYPE html>'
-                '<html lang="fr"><head><meta charset="UTF-8">'
-                '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
-                '<script src="https://cdn.tailwindcss.com"></script>'
-                '</head>'
-                '<body class="bg-[#0f172a] h-screen flex items-center justify-center p-6 text-center">'
-                '  <div class="space-y-6">'
-                '    <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500 mx-auto"></div>'
-                '    <h1 class="text-white text-xl font-bold">Restauration réussie</h1>'
-                '    <p class="text-slate-400 text-sm">L\'application redémarre pour appliquer vos données...</p>'
-                '  </div>'
-                '  <script>'
-                '    setTimeout(() => { window.location.href = "/"; }, 3000);'
-                '  </script>'
-                '</body></html>'
-            )
+            _appliquer_base(tmp, "securite_avant_import")
+            messages.success(request, "✅ Données importées. L'état précédent a été conservé par sécurité.")
+            return redirect('dashboard')
+        except SauvegardeInvalide as e:
+            messages.error(request, f"❌ Import refusé : {e}")
         except Exception as e:
             messages.error(request, f"❌ Erreur lors de l'import : {str(e)}")
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
     return redirect('sauvegardes')
 
@@ -1234,12 +1182,12 @@ def vue_importer_sauvegarde_fichier(request):
 @require_POST
 def htmx_supprimer_sauvegarde(request):
     """Supprime un fichier de sauvegarde via HTMX."""
-    chemin = request.POST.get('chemin')
-    if chemin:
-        path = Path(chemin)
-        if path.exists():
-            path.unlink()
-            messages.success(request, "🗑️ Sauvegarde supprimée.")
+    try:
+        path = resoudre_sauvegarde(request.POST.get('chemin'))
+        path.unlink()
+        messages.success(request, "🗑️ Sauvegarde supprimée.")
+    except SauvegardeInvalide as e:
+        messages.error(request, f"❌ {e}")
 
     response = HttpResponse()
     response['HX-Refresh'] = "true"
