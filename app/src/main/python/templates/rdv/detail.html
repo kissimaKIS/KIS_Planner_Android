@@ -148,7 +148,7 @@
     <div class="flex items-center justify-between">
       <div>
         <p class="font-semibold text-white text-sm">{{ facture.numero }}</p>
-        <p class="text-xs text-slate-400">{{ facture.montant_ttc }} {{ params_entreprise.symbole_devise }} TTC</p>
+        <p class="text-xs text-slate-400">{{ facture.montant_ttc|montant }} {{ params_entreprise.symbole_devise }} TTC</p>
       </div>
       <a href="{% url 'detail_facture' facture.pk %}"
          class="bg-emerald-700/60 hover:bg-emerald-700 text-emerald-200 text-xs font-medium px-3 py-2 rounded-xl transition-all">

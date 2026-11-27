@@ -34,6 +34,10 @@ urlpatterns = [
     path('factures/creer/rdv/<int:rdv_id>/', views.vue_creer_facture, name='creer_facture_rdv'),
     path('factures/<int:facture_id>/', views.vue_detail_facture, name='detail_facture'),
     path('factures/<int:facture_id>/pdf/', views.vue_telecharger_pdf, name='telecharger_pdf'),
+    path('factures/<int:facture_id>/modifier/', views.vue_modifier_document, name='modifier_facture'),
+    path('factures/<int:facture_id>/paiement/', views.vue_enregistrer_paiement, name='paiement_facture'),
+    path('factures/<int:facture_id>/convertir/', views.vue_convertir_devis, name='convertir_devis_facture'),
+    path('factures/<int:facture_id>/dupliquer/', views.vue_dupliquer_document, name='dupliquer_facture'),
     path('factures/<int:facture_id>/statut/', views.htmx_changer_statut_facture, name='htmx_statut_facture'),
 
     # ── Livraisons ────────────────────────────

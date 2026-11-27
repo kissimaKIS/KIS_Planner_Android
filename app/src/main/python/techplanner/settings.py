@@ -106,6 +106,8 @@ TEMPLATES = [
         ],
         'APP_DIRS': True,
         'OPTIONS': {
+            # Filtres disponibles dans tous les templates sans {% load %} : |montant, |libelle_statut
+            'builtins': ['core.templatetags.core_extras'],
             'context_processors': [
                 'django.template.context_processors.debug',
                 'django.template.context_processors.request',

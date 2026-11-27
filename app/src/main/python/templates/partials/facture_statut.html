@@ -2,68 +2,61 @@
 
 <div id="zone-statut-{{ facture.pk }}">
 
-  <span
-    class="inline-block text-xs font-semibold px-3 py-1 rounded-full
-    {% if facture.statut == 'payee' %}bg-emerald-900/70 text-emerald-300
-    {% elif facture.statut == 'emise' %}bg-blue-900/70 text-blue-300
-    {% elif facture.statut == 'brouillon' %}bg-slate-700 text-slate-300
-    {% elif facture.statut == 'en_retard' %}bg-red-900/70 text-red-300
-    {% elif facture.statut == 'annulee' %}bg-red-900/40 text-red-400
-    {% else %}bg-slate-700 text-slate-300
-    {% endif %}">
-      {{ facture.statut|capfirst }}
+  <span class="inline-block text-xs font-semibold px-3 py-1 rounded-full
+    {% if facture.statut == 'payee' or facture.statut == 'accepte' %}bg-emerald-900/70 text-emerald-300
+    {% elif facture.statut == 'emise' or facture.statut == 'envoye' %}bg-blue-900/70 text-blue-300
+    {% elif facture.statut == 'partielle' %}bg-amber-900/70 text-amber-300
+    {% elif facture.statut == 'en_retard' or facture.statut == 'expire' %}bg-red-900/70 text-red-300
+    {% elif facture.statut == 'annulee' or facture.statut == 'refuse' %}bg-red-900/40 text-red-400
+    {% else %}bg-slate-700 text-slate-300{% endif %}">
+    {{ facture.statut|libelle_statut }}
   </span>
 
   <div class="mt-3 flex flex-wrap gap-2">
-
-    {% if facture.statut == 'brouillon' %}
-
-      <button
-        hx-post="{% url 'htmx_statut_facture' facture.pk %}"
-        hx-vals='{"statut":"emise"}'
-        hx-target="#zone-statut-{{ facture.pk }}"
-        hx-swap="outerHTML"
-        hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
-        class="text-xs bg-blue-700 text-white px-3 py-2 rounded-xl">
-        Émettre
-      </button>
-
-    {% elif facture.statut == 'emise' %}
-
-      <button
-        hx-post="{% url 'htmx_statut_facture' facture.pk %}"
-        hx-vals='{"statut":"payee"}'
-        hx-target="#zone-statut-{{ facture.pk }}"
-        hx-swap="outerHTML"
-        hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
-        class="text-xs bg-emerald-700 text-white px-3 py-2 rounded-xl">
-        ✓ Marquer Payée
-      </button>
-
-      <button
-        hx-post="{% url 'htmx_statut_facture' facture.pk %}"
-        hx-vals='{"statut":"annulee"}'
-        hx-target="#zone-statut-{{ facture.pk }}"
-        hx-swap="outerHTML"
-        hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
-        class="text-xs bg-red-700 text-white px-3 py-2 rounded-xl">
-        Annuler
-      </button>
-
-    {% elif facture.statut == 'payee' %}
-
-      <span class="text-emerald-400 text-sm font-semibold">
-        ✓ Facture payée
-      </span>
-
-    {% elif facture.statut == 'annulee' %}
-
-      <span class="text-red-400 text-sm font-semibold">
-        ✕ Facture annulée
-      </span>
-
+    {% if facture.type_document == 'facture' %}
+      {% if facture.statut == 'brouillon' %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"emise"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          class="text-xs bg-blue-700 text-white px-3 py-2 rounded-xl">Émettre</button>
+      {% endif %}
+      {% if facture.statut == 'emise' or facture.statut == 'en_retard' or facture.statut == 'partielle' %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"payee"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          hx-confirm="Encaisser le reste à payer ({{ facture.solde_restant|montant }} {{ params.symbole_devise|default:'' }}) ?"
+          class="text-xs bg-emerald-700 text-white px-3 py-2 rounded-xl">✓ Marquer payée (solde)</button>
+      {% endif %}
+      {% if facture.statut == 'brouillon' or facture.statut == 'emise' or facture.statut == 'en_retard' %}
+        {% if not facture.total_paye %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"annulee"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          hx-confirm="Annuler cette facture ? Le numéro reste réservé."
+          class="text-xs bg-red-700 text-white px-3 py-2 rounded-xl">Annuler</button>
+        {% endif %}
+      {% endif %}
+      {% if facture.statut == 'payee' %}<span class="text-emerald-400 text-sm font-semibold">✓ Facture payée</span>{% endif %}
+      {% if facture.statut == 'annulee' %}<span class="text-red-400 text-sm font-semibold">✕ Facture annulée</span>{% endif %}
+    {% else %}
+      {% if facture.statut == 'brouillon' or facture.statut == 'expire' %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"envoye"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          class="text-xs bg-blue-700 text-white px-3 py-2 rounded-xl">Marquer envoyé</button>
+      {% endif %}
+      {% if facture.statut == 'envoye' %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"accepte"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          class="text-xs bg-emerald-700 text-white px-3 py-2 rounded-xl">✓ Accepté par le client</button>
+      {% endif %}
+      {% if facture.statut == 'brouillon' or facture.statut == 'envoye' %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"refuse"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          class="text-xs bg-red-700 text-white px-3 py-2 rounded-xl">Refusé</button>
+      {% endif %}
     {% endif %}
-
   </div>
-
 </div>

@@ -1,179 +1,178 @@
 {% extends "base.html" %}
-{% block title %}Nouvelle facture{% endblock %}
+{% block title %}{% if mode == 'edition' %}Modifier {{ doc.numero }}{% else %}Nouveau document{% endif %}{% endblock %}
 
 {% block content %}
-<a href="{% url 'liste_factures' %}" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5 transition-colors">
-  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-  </svg>
+<a href="{% if doc %}{% url 'detail_facture' doc.pk %}{% else %}{% url 'liste_factures' %}{% endif %}" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5 transition-colors">
+  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
   Retour
 </a>
 
-<h1 class="text-2xl font-bold text-white mb-1">Nouvelle facture</h1>
-{% if rdv %}
-  <p class="text-slate-400 text-sm mb-6">Liée au RDV : {{ rdv.titre }}</p>
-{% else %}
-  <p class="text-slate-400 text-sm mb-6">Création libre</p>
-{% endif %}
+<h1 class="text-2xl font-bold text-white mb-1">{% if mode == 'edition' %}Modifier le brouillon {{ doc.numero }}{% else %}Nouveau devis / facture{% endif %}</h1>
+{% if rdv %}<p class="text-slate-400 text-sm mb-6">Lié au RDV : {{ rdv.titre }}</p>{% else %}<p class="text-slate-400 text-sm mb-6">&nbsp;</p>{% endif %}
 
-<form method="post" class="space-y-4">
+{% include "partials/toast_messages.html" %}
+
+<form method="post" class="space-y-4" id="form-doc">
   {% csrf_token %}
-
   <div class="glass-card rounded-2xl p-5 space-y-4">
 
     <div class="grid grid-cols-2 gap-4">
       <div>
-        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Type de document</label>
-        <select name="type_document"
-          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-                 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="facture" selected>Facture</option>
-          <option value="devis">Devis</option>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">Type</label>
+        <select name="type_document" id="type_document" {% if mode == 'edition' %}disabled{% endif %} class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="facture" {% if valeurs.type_document == 'facture' %}selected{% endif %}>Facture</option>
+          <option value="devis" {% if valeurs.type_document == 'devis' %}selected{% endif %}>Devis</option>
         </select>
       </div>
       <div>
         <label class="block text-xs font-semibold text-slate-400 mb-1.5">Statut</label>
-        <select name="statut"
-          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-                 focus:outline-none focus:ring-2 focus:ring-blue-500">
-          <option value="brouillon">Brouillon</option>
-          <option value="emise" selected>Émise</option>
-          <option value="payee">Payée</option>
+        <select name="statut" id="statut" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="brouillon" {% if valeurs.statut == 'brouillon' %}selected{% endif %}>Brouillon</option>
+          <option value="emise" data-pour="facture" {% if valeurs.statut == 'emise' %}selected{% endif %}>Émise</option>
+          <option value="payee" data-pour="facture" {% if valeurs.statut == 'payee' %}selected{% endif %}>Payée (encaissée en totalité)</option>
+          <option value="envoye" data-pour="devis" {% if valeurs.statut == 'envoye' %}selected{% endif %}>Envoyé au client</option>
         </select>
       </div>
     </div>
 
-    <!-- Client -->
     <div>
       <label class="block text-xs font-semibold text-slate-400 mb-1.5">Client *</label>
-      <select name="client" required
-        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-               focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <select name="client" required class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
         <option value="">— Choisir un client —</option>
         {% for client in clients %}
-          <option value="{{ client.pk }}"
-            {% if client_defaut and client.pk == client_defaut.pk %}selected{% endif %}>
-            {{ client.nom_complet }}{% if client.entreprise %} — {{ client.entreprise }}{% endif %}
-          </option>
+          <option value="{{ client.pk }}" {% if valeurs.client == client.pk|stringformat:"s" %}selected{% endif %}>{{ client.nom_complet }}{% if client.entreprise %} — {{ client.entreprise }}{% endif %}</option>
         {% endfor %}
       </select>
     </div>
 
-    <!-- Technicien (gérant uniquement) -->
     {% if est_gerant and techniciens %}
     <div>
       <label class="block text-xs font-semibold text-slate-400 mb-1.5">Technicien *</label>
-      <select name="technicien" required
-        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-               focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <select name="technicien" required {% if mode == 'edition' %}disabled{% endif %} class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
         <option value="">— Choisir —</option>
         {% for tech in techniciens %}
-          <option value="{{ tech.pk }}"
-            {% if technicien_defaut and tech.pk == technicien_defaut.pk %}selected{% endif %}>
-            {{ tech.nom_complet }}
-          </option>
+          <option value="{{ tech.pk }}" {% if valeurs.technicien == tech.pk|stringformat:"s" %}selected{% endif %}>{{ tech.nom_complet }}</option>
         {% endfor %}
       </select>
     </div>
     {% endif %}
 
-    <!-- Description des travaux -->
-    <div>
-      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Description des travaux / prestations *</label>
-      <textarea name="description_travaux" rows="4" required
-        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
-        placeholder="Détaillez les prestations réalisées...">{% if rdv %}{{ rdv.description }}{% endif %}</textarea>
-    </div>
-
-    <!-- Montants -->
+    <!-- Lignes -->
     <div class="bg-slate-800/60 rounded-xl p-4 space-y-3">
-      <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Montants</h3>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1.5">Montant HT ({{ params.symbole_devise }}) *</label>
-          <input type="number" name="montant_ht" id="montant_ht" required min="0" step="0.01"
-            class="w-full bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm
-                   focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="0.00"
-            hx-get="{% url 'htmx_calculer_ttc' %}"
-            hx-trigger="keyup changed delay:300ms"
-            hx-target="#apercu_ttc"
-            hx-include="[name='montant_ht'],[name='taux_tva']">
+      <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Prestations et fournitures</h3>
+      <div id="lignes" class="space-y-3">
+        {% for l in lignes %}
+        <div class="ligne bg-slate-900/50 rounded-xl p-3 space-y-2">
+          <input type="text" name="ligne_designation" value="{{ l.designation }}" maxlength="300" placeholder="Désignation" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <div class="grid grid-cols-5 gap-2 items-end">
+            <div class="col-span-1"><label class="block text-[10px] text-slate-500 mb-1">Qté</label>
+              <input type="text" inputmode="decimal" name="ligne_quantite" value="{{ l.quantite }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 calc"></div>
+            <div class="col-span-2"><label class="block text-[10px] text-slate-500 mb-1">Prix unitaire HT</label>
+              <input type="text" inputmode="decimal" name="ligne_prix" value="{{ l.prix }}" placeholder="0" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 calc"></div>
+            <div class="col-span-1 text-right text-xs text-slate-300 pb-2 total-ligne">0</div>
+            <button type="button" class="supprimer text-red-400 text-xs pb-2" aria-label="Supprimer la ligne">✕</button>
+          </div>
         </div>
-
-        <div>
-          <label class="block text-xs text-slate-400 mb-1.5">Taux TVA (%)</label>
-          <input type="number" name="taux_tva" id="taux_tva" min="0" max="100" step="0.01"
-            value="{{ taux_tva }}"
-            class="w-full bg-slate-700 border border-slate-600 rounded-xl px-4 py-3 text-white text-sm
-                   focus:outline-none focus:ring-2 focus:ring-blue-500"
-            hx-get="{% url 'htmx_calculer_ttc' %}"
-            hx-trigger="keyup changed delay:300ms"
-            hx-target="#apercu_ttc"
-            hx-include="[name='montant_ht'],[name='taux_tva']">
-        </div>
-      </div>
-
-      <!-- Aperçu TTC (mis à jour en temps réel par HTMX) -->
-      <div class="flex items-center justify-between bg-slate-900/70 rounded-xl px-4 py-3 mt-1">
-        <span class="text-xs text-slate-400 font-medium">Montant TTC :</span>
-        <div id="apercu_ttc" class="text-right">
-          <span class="text-slate-500 text-sm">Saisissez un montant</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Moyen de paiement -->
-    <div>
-      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Moyen de paiement</label>
-      <select name="moyen_paiement"
-        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-               focus:outline-none focus:ring-2 focus:ring-blue-500">
-        <option value="">— Non précisé —</option>
-        {% for val, label in moyen_paiement_choices %}
-          <option value="{{ val }}">{{ label }}</option>
         {% endfor %}
-      </select>
+      </div>
+      <button type="button" id="ajouter" class="text-xs bg-slate-700 text-white px-3 py-2 rounded-xl">+ Ajouter une ligne</button>
+
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <div><label class="block text-xs text-slate-400 mb-1.5">Remise (%)</label>
+          <input type="text" inputmode="decimal" name="remise_pourcent" id="remise" value="{{ valeurs.remise_pourcent }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 calc"></div>
+        <div><label class="block text-xs text-slate-400 mb-1.5">TVA (%) — 0 si non applicable</label>
+          <input type="text" inputmode="decimal" name="taux_tva_applique" id="tva" value="{{ valeurs.taux_tva_applique }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 calc"></div>
+      </div>
+
+      <div class="bg-slate-900/70 rounded-xl px-4 py-3 space-y-1 text-sm">
+        <div class="flex justify-between text-slate-400"><span>Total HT</span><span id="r-ht">0</span></div>
+        <div class="flex justify-between text-slate-400"><span>TVA</span><span id="r-tva">0</span></div>
+        <div class="flex justify-between text-green-400 font-bold text-lg"><span>Total TTC</span><span id="r-ttc">0 {{ params.symbole_devise }}</span></div>
+      </div>
     </div>
 
-    <!-- Dates -->
+    <div id="bloc-paiement" class="grid grid-cols-2 gap-3 hidden">
+      <div><label class="block text-xs text-slate-400 mb-1.5">Moyen de paiement</label>
+        <select name="moyen_paiement" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"><option value="">— Non précisé —</option>
+          {% for val, label in moyen_paiement_choices %}<option value="{{ val }}" {% if valeurs.moyen_paiement == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></div>
+      <div><label class="block text-xs text-slate-400 mb-1.5">Date de paiement</label>
+        <input type="date" name="date_paiement" value="{{ valeurs.date_paiement }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
+    </div>
+
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <div>
-        <label class="block text-xs text-slate-400 mb-1.5">Date d'émission</label>
-        <input type="date" name="date_emission" value="{{ aujourd_hui }}"
-          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm
-                 focus:outline-none focus:ring-2 focus:ring-blue-500">
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1.5">Échéance</label>
-        <input type="date" name="date_echeance"
-          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm
-                 focus:outline-none focus:ring-2 focus:ring-blue-500">
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1.5">Date paiement</label>
-        <input type="date" name="date_paiement"
-          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm
-                 focus:outline-none focus:ring-2 focus:ring-blue-500">
-      </div>
+      <div><label class="block text-xs text-slate-400 mb-1.5">Date d'émission</label>
+        <input type="date" name="date_emission" value="{{ valeurs.date_emission }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
+      <div data-pour="facture"><label class="block text-xs text-slate-400 mb-1.5">Échéance de paiement</label>
+        <input type="date" name="date_echeance" value="{{ valeurs.date_echeance }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
+      <div data-pour="devis"><label class="block text-xs text-slate-400 mb-1.5">Devis valable jusqu'au</label>
+        <input type="date" name="date_validite" value="{{ valeurs.date_validite }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"></div>
     </div>
 
-    <!-- Notes -->
-    <div>
-      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Notes internes</label>
-      <textarea name="notes" rows="2"
-        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-               resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
-        placeholder="Notes optionnelles..."></textarea>
-    </div>
+    <div><label class="block text-xs font-semibold text-slate-400 mb-1.5">Observations (imprimées sur le document)</label>
+      <textarea name="description_travaux" rows="2" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none">{{ valeurs.description_travaux }}</textarea></div>
+    <div><label class="block text-xs font-semibold text-slate-400 mb-1.5">Notes internes</label>
+      <textarea name="notes" rows="2" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none">{{ valeurs.notes }}</textarea></div>
   </div>
 
-  <button type="submit"
-    class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 rounded-2xl
-           transition-all shadow-lg shadow-blue-900/20 text-sm">
-    💾 Créer la facture
+  <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-3.5 rounded-2xl transition-all shadow-lg shadow-blue-900/20 text-sm">
+    💾 {% if mode == 'edition' %}Enregistrer{% else %}Créer le document{% endif %}
   </button>
 </form>
+
+<script>
+(function () {
+  var DEC = {{ params.decimales|default:0 }};
+  var SYM = "{{ params.symbole_devise|escapejs }}";
+  var form = document.getElementById('form-doc');
+  function num(v) { v = String(v || '').replace(/[\s\u00a0]/g, '').replace(',', '.'); var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function fmt(n) { return n.toLocaleString('fr-FR', {minimumFractionDigits: DEC, maximumFractionDigits: DEC}); }
+  function calculer() {
+    var brut = 0;
+    form.querySelectorAll('.ligne').forEach(function (l) {
+      var t = num(l.querySelector('[name=ligne_quantite]').value || 1) * num(l.querySelector('[name=ligne_prix]').value);
+      l.querySelector('.total-ligne').textContent = fmt(t); brut += t;
+    });
+    var ht = brut - brut * num(document.getElementById('remise').value) / 100;
+    var tva = ht * num(document.getElementById('tva').value) / 100;
+    document.getElementById('r-ht').textContent = fmt(ht);
+    document.getElementById('r-tva').textContent = fmt(tva);
+    document.getElementById('r-ttc').textContent = fmt(ht + tva) + ' ' + SYM;
+  }
+  function typeCourant() { var t = document.getElementById('type_document'); return t.value; }
+  function adapterType() {
+    var type = typeCourant(), st = document.getElementById('statut');
+    form.querySelectorAll('[data-pour]').forEach(function (e) {
+      var ok = e.getAttribute('data-pour') === type;
+      if (e.tagName === 'OPTION') { e.hidden = !ok; e.disabled = !ok; } else { e.style.display = ok ? '' : 'none'; }
+    });
+    if (st.options[st.selectedIndex].disabled) st.value = 'brouillon';
+    document.getElementById('bloc-paiement').classList.toggle('hidden', !(type === 'facture' && st.value === 'payee'));
+  }
+  form.addEventListener('input', function (e) { if (e.target.classList.contains('calc')) calculer(); });
+  form.addEventListener('change', adapterType);
+  form.addEventListener('click', function (e) {
+    if (e.target.classList.contains('supprimer')) {
+      var toutes = form.querySelectorAll('.ligne');
+      if (toutes.length > 1) { e.target.closest('.ligne').remove(); } else {
+        e.target.closest('.ligne').querySelectorAll('input').forEach(function (i) { i.value = ''; });
+      }
+      calculer();
+    }
+  });
+  document.getElementById('ajouter').addEventListener('click', function () {
+    var modele = form.querySelector('.ligne').cloneNode(true);
+    modele.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    modele.querySelector('[name=ligne_quantite]').value = '1';
+    document.getElementById('lignes').appendChild(modele);
+  });
+  // Les champs <select disabled> ne sont pas envoyés : on garde un champ caché pour le type et le technicien.
+  form.addEventListener('submit', function () {
+    form.querySelectorAll('select[disabled]').forEach(function (s) {
+      var h = document.createElement('input'); h.type = 'hidden'; h.name = s.name; h.value = s.value; form.appendChild(h);
+    });
+  });
+  adapterType(); calculer();
+})();
+</script>
 {% endblock %}

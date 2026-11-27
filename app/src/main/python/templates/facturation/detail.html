@@ -17,7 +17,9 @@
         {{ facture.get_type_document_display }}
       </span>
       <h1 class="text-xl font-bold text-white font-mono mt-1">{{ facture.numero }}</h1>
-      <p class="text-slate-400 text-sm mt-0.5">Émise le {{ facture.date_emission|date:"d/m/Y" }}</p>
+      <p class="text-slate-400 text-sm mt-0.5">Émis le {{ facture.date_emission|date:"d/m/Y" }}</p>
+      {% if facture.type_document == 'devis' and facture.date_validite %}<p class="text-slate-500 text-xs">Valable jusqu'au {{ facture.date_validite|date:"d/m/Y" }}</p>{% endif %}
+      {% if facture.document_origine %}<p class="text-xs text-slate-500">Issue du devis <a class="text-blue-400" href="{% url 'detail_facture' facture.document_origine.pk %}">{{ facture.document_origine.numero }}</a></p>{% endif %}
     </div>
     <div class="shrink-0">
     {% include "partials/facture_statut.html" %}
@@ -26,18 +28,36 @@
 
   <!-- Montants -->
   <div class="bg-slate-800/60 rounded-xl divide-y divide-slate-700/50">
+    {% if facture.remise_pourcent %}
+    <div class="flex justify-between items-center px-4 py-3">
+      <span class="text-sm text-slate-400">Remise ({{ facture.remise_pourcent|floatformat:"-2" }} %)</span>
+      <span class="text-sm text-white">- {{ facture.montant_remise|montant }} {{ params.symbole_devise }}</span>
+    </div>
+    {% endif %}
     <div class="flex justify-between items-center px-4 py-3">
       <span class="text-sm text-slate-400">Montant HT</span>
-      <span class="text-sm text-white font-medium">{{ facture.montant_ht }} {{ params.symbole_devise }}</span>
+      <span class="text-sm text-white font-medium">{{ facture.montant_ht|montant }} {{ params.symbole_devise }}</span>
     </div>
+    {% if facture.taux_tva_applique %}
     <div class="flex justify-between items-center px-4 py-3">
-      <span class="text-sm text-slate-400">TVA ({{ facture.taux_tva_applique }}%)</span>
-      <span class="text-sm text-white">{{ facture.montant_tva }} {{ params.symbole_devise }}</span>
+      <span class="text-sm text-slate-400">TVA ({{ facture.taux_tva_applique|floatformat:"-2" }} %)</span>
+      <span class="text-sm text-white">{{ facture.montant_tva|montant }} {{ params.symbole_devise }}</span>
     </div>
-    <div class="flex justify-between items-center px-4 py-3 bg-blue-900/20 rounded-b-xl">
-      <span class="text-base font-bold text-white">TOTAL TTC</span>
-      <span class="text-xl font-bold text-blue-400">{{ facture.montant_ttc }} {{ params.symbole_devise }}</span>
+    {% endif %}
+    <div class="flex justify-between items-center px-4 py-3 bg-blue-900/20">
+      <span class="text-base font-bold text-white">TOTAL {% if facture.taux_tva_applique %}TTC{% endif %}</span>
+      <span class="text-xl font-bold text-blue-400">{{ facture.montant_ttc|montant }} {{ params.symbole_devise }}</span>
     </div>
+    {% if facture.type_document == 'facture' and facture.total_paye %}
+    <div class="flex justify-between items-center px-4 py-3">
+      <span class="text-sm text-slate-400">Déjà payé</span>
+      <span class="text-sm text-emerald-400">{{ facture.total_paye|montant }} {{ params.symbole_devise }}</span>
+    </div>
+    <div class="flex justify-between items-center px-4 py-3 rounded-b-xl">
+      <span class="text-sm font-semibold text-white">Reste à payer</span>
+      <span class="text-sm font-bold text-amber-400">{{ facture.solde_restant|montant }} {{ params.symbole_devise }}</span>
+    </div>
+    {% endif %}
   </div>
 </div>
 
@@ -58,18 +78,26 @@
     <p class="font-semibold text-white text-sm">{{ params.nom_entreprise }}</p>
     {% if params.responsable %}<p class="text-xs text-slate-400">{{ params.responsable }}</p>{% endif %}
     {% if params.telephone %}<p class="text-xs text-slate-400 mt-1">{{ params.telephone }}</p>{% endif %}
-    {% if params.siret %}<p class="text-xs text-slate-400">SIRET : {{ params.siret }}</p>{% endif %}
+    {% if params.siret %}<p class="text-xs text-slate-400">NIF/RCCM : {{ params.siret }}</p>{% endif %}
   </div>
 </div>
 
-<!-- Description -->
+<!-- Lignes -->
 <div class="glass-card rounded-2xl p-4 mb-4">
   <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Prestations</p>
-  <p class="text-sm text-slate-300 leading-relaxed whitespace-pre-line">{{ facture.description_travaux }}</p>
+  <div class="divide-y divide-slate-700/50">
+    {% for l in lignes %}
+    <div class="py-2 flex justify-between gap-3 text-sm">
+      <div class="text-slate-200">{{ l.designation }}<div class="text-xs text-slate-500">{{ l.quantite|floatformat:"-2" }} × {{ l.prix_unitaire|montant }}</div></div>
+      <div class="text-white whitespace-nowrap">{{ l.total|montant }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if facture.description_travaux %}<p class="text-xs text-slate-400 mt-3 whitespace-pre-line">{{ facture.description_travaux }}</p>{% endif %}
 </div>
 
 <!-- Paiement & RDV -->
-{% if facture.moyen_paiement or facture.rendez_vous or facture.date_echeance %}
+{% if facture.moyen_paiement or facture.rendez_vous or facture.date_echeance or paiements %}
 <div class="glass-card rounded-2xl p-4 mb-4 space-y-2">
   {% if facture.date_echeance %}
   <div class="flex justify-between text-sm">
@@ -77,18 +105,12 @@
     <span class="text-white">{{ facture.date_echeance|date:"d/m/Y" }}</span>
   </div>
   {% endif %}
-  {% if facture.moyen_paiement %}
+  {% for p in paiements %}
   <div class="flex justify-between text-sm">
-    <span class="text-slate-400">Règlement</span>
-    <span class="text-white">{{ facture.get_moyen_paiement_display }}</span>
+    <span class="text-slate-400">Paiement du {{ p.date|date:"d/m/Y" }}{% if p.moyen %} ({{ p.get_moyen_display }}){% endif %}</span>
+    <span class="text-emerald-400 font-medium">{{ p.montant|montant }} {{ params.symbole_devise }}</span>
   </div>
-  {% endif %}
-  {% if facture.date_paiement %}
-  <div class="flex justify-between text-sm">
-    <span class="text-slate-400">Payé le</span>
-    <span class="text-emerald-400 font-medium">{{ facture.date_paiement|date:"d/m/Y" }}</span>
-  </div>
-  {% endif %}
+  {% endfor %}
   {% if facture.rendez_vous %}
   <div class="flex justify-between text-sm">
     <span class="text-slate-400">RDV associé</span>
@@ -100,51 +122,32 @@
 </div>
 {% endif %}
 
-<!-- Changement de statut HTMX -->
-{% if est_gerant or facture.statut == 'emise' %}
-<div id="zone-statut-{{ facture.pk }}"
-     class="glass-card rounded-2xl p-4 mb-4">
-  <p class="text-xs font-semibold text-slate-400 mb-3">Changer le statut</p>
-  <div class="flex flex-wrap gap-2">
-    {% if facture.statut != 'emise' %}
-    <button
-      hx-post="{% url 'htmx_statut_facture' facture.pk %}"
-      hx-vals='{"statut": "emise"}'
-      hx-target="#zone-statut-{{ facture.pk }}"
-      hx-swap="outerHTML"
-      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-      class="text-xs bg-blue-700/60 hover:bg-blue-700 text-blue-200 px-3 py-2 rounded-xl font-medium transition-all">
-      Marquer Émise
-    </button>
-    {% endif %}
-    {% if facture.statut != 'payee' %}
-    <button
-      hx-post="{% url 'htmx_statut_facture' facture.pk %}"
-      hx-vals='{"statut": "payee"}'
-      hx-target="#zone-statut-{{ facture.pk }}"
-      hx-swap="outerHTML"
-      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-      class="text-xs bg-emerald-700/60 hover:bg-emerald-700 text-emerald-200 px-3 py-2 rounded-xl font-medium transition-all">
-      ✅ Marquer Payée
-    </button>
-    {% endif %}
-    {% if est_gerant and facture.statut != 'annulee' %}
-    <button
-      hx-post="{% url 'htmx_statut_facture' facture.pk %}"
-      hx-vals='{"statut": "annulee"}'
-      hx-target="#zone-statut-{{ facture.pk }}"
-      hx-swap="outerHTML"
-      hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-      class="text-xs bg-red-900/40 hover:bg-red-900/70 text-red-300 px-3 py-2 rounded-xl font-medium transition-all">
-      Annuler
-    </button>
-    {% endif %}
+{% if facture.peut_encaisser %}
+<form method="post" action="{% url 'paiement_facture' facture.pk %}" class="glass-card rounded-2xl p-4 mb-4 space-y-3">
+  {% csrf_token %}
+  <p class="text-xs font-semibold text-slate-400">Enregistrer un paiement (acompte ou solde)</p>
+  <div class="grid grid-cols-2 gap-3">
+    <input type="text" inputmode="decimal" name="montant" required value="{{ facture.solde_restant|stringformat:'s' }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm">
+    <input type="date" name="date" value="{{ aujourd_hui }}" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm">
+    <select name="moyen" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm"><option value="">Moyen…</option>{% for val, label in moyen_paiement_choices %}<option value="{{ val }}">{{ label }}</option>{% endfor %}</select>
+    <input type="text" name="note" maxlength="200" placeholder="Note (ex : acompte 50 %)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-sm">
   </div>
-</div>
+  <button class="w-full bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm">Enregistrer le paiement</button>
+</form>
 {% endif %}
 
 <!-- ── BOUTONS PRINCIPAUX ─────────────────── -->
 <div class="space-y-2">
+  {% if facture.est_modifiable %}
+  <a href="{% url 'modifier_facture' facture.pk %}" class="flex items-center justify-center w-full bg-blue-700 hover:bg-blue-600 text-white font-semibold py-3.5 rounded-2xl text-sm">✏️ Modifier le brouillon</a>
+  {% endif %}
+  {% if facture.peut_convertir %}
+  <form method="post" action="{% url 'convertir_devis_facture' facture.pk %}">{% csrf_token %}
+    <button class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-3.5 rounded-2xl text-sm">🧾 Transformer en facture</button>
+  </form>
+  {% elif facture.facture_derivee %}
+  <a href="{% url 'detail_facture' facture.facture_derivee.pk %}" class="flex items-center justify-center w-full bg-slate-700 text-white py-3 rounded-2xl text-sm">Facture {{ facture.facture_derivee.numero }} →</a>
+  {% endif %}
   <!-- Télécharger PDF -->
   <a href="{% url 'telecharger_pdf' facture.pk %}"
      class="flex items-center justify-center gap-2 w-full bg-slate-700 hover:bg-slate-600
@@ -155,6 +158,10 @@
     </svg>
     Télécharger PDF
   </a>
+
+  <form method="post" action="{% url 'dupliquer_facture' facture.pk %}">{% csrf_token %}
+    <button class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium py-3 rounded-2xl text-sm">📄 Dupliquer en brouillon</button>
+  </form>
 
   <!-- Partager via WhatsApp -->
   {% if facture.client.numero_whatsapp %}

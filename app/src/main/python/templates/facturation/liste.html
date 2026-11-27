@@ -32,15 +32,23 @@
              focus:outline-none focus:ring-2 focus:ring-blue-500">
       <option value="">Tous statuts</option>
       <option value="brouillon" {% if filtre_statut == 'brouillon' %}selected{% endif %}>Brouillon</option>
+      <option value="a_encaisser" {% if filtre_statut == 'a_encaisser' %}selected{% endif %}>💰 À encaisser</option>
       <option value="emise" {% if filtre_statut == 'emise' %}selected{% endif %}>Émise</option>
+      <option value="partielle" {% if filtre_statut == 'partielle' %}selected{% endif %}>Partiellement payée</option>
       <option value="payee" {% if filtre_statut == 'payee' %}selected{% endif %}>Payée</option>
       <option value="en_retard" {% if filtre_statut == 'en_retard' %}selected{% endif %}>En retard</option>
+      <option value="envoye" {% if filtre_statut == 'envoye' %}selected{% endif %}>Devis envoyé</option>
+      <option value="accepte" {% if filtre_statut == 'accepte' %}selected{% endif %}>Devis accepté</option>
+      <option value="expire" {% if filtre_statut == 'expire' %}selected{% endif %}>Devis expiré</option>
+      <option value="annulee" {% if filtre_statut == 'annulee' %}selected{% endif %}>Annulée</option>
     </select>
+    <input type="search" name="q" value="{{ recherche }}" placeholder="N° ou client"
+      class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm w-40">
     <button type="submit"
       class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium py-2 px-4 rounded-xl transition-all">
       Filtrer
     </button>
-    {% if filtre_type or filtre_statut %}
+    {% if filtre_type or filtre_statut or recherche %}
     <a href="{% url 'liste_factures' %}" class="text-slate-400 hover:text-white text-sm py-2 px-3 rounded-xl transition-colors">
       Réinitialiser
     </a>
@@ -71,14 +79,16 @@
             {% endif %}
           </div>
           <div class="text-right shrink-0">
-            <p class="font-bold text-white text-sm">{{ facture.montant_ttc }} {{ params_entreprise.symbole_devise }}</p>
+            <p class="font-bold text-white text-sm">{{ facture.montant_ttc|montant }} {{ params_entreprise.symbole_devise }}</p>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full
               {% if facture.statut == 'payee' %}bg-emerald-900/60 text-emerald-300
-              {% elif facture.statut == 'emise' %}bg-blue-900/60 text-blue-300
+              {% elif facture.statut == 'emise' or facture.statut == 'envoye' %}bg-blue-900/60 text-blue-300
+              {% elif facture.statut == 'partielle' %}bg-amber-900/60 text-amber-300
+              {% elif facture.statut == 'accepte' %}bg-emerald-900/60 text-emerald-300
               {% elif facture.statut == 'brouillon' %}bg-slate-700 text-slate-400
-              {% elif facture.statut == 'en_retard' %}bg-red-900/60 text-red-300
+              {% elif facture.statut == 'en_retard' or facture.statut == 'expire' %}bg-red-900/60 text-red-300
               {% else %}bg-slate-700 text-slate-400{% endif %}">
-              {{ facture.statut|capfirst }}
+              {{ facture.statut|libelle_statut }}
             </span>
           </div>
         </div>

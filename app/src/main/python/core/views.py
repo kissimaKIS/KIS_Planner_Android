@@ -12,8 +12,12 @@ from django.contrib import messages
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
+from django.db import transaction
 from django.db.models import Q, Sum, Count
-from decimal import Decimal
+from django.db.models.functions import Coalesce
+from django.core.exceptions import ValidationError
+from decimal import Decimal, InvalidOperation
+from itertools import zip_longest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from .models import (
@@ -23,6 +27,10 @@ from .models import (
 from django.conf import settings
 from .pdf_generator import generer_pdf_facture
 from .decorators import gerant_required
+from .forms import DocumentForm, lire_lignes
+from .formats import arrondir, formater_montant
+from . import services
+from .models import _en_date as en_date
 from .backup_utils import (
     SauvegardeInvalide,
     creer_sauvegarde,
@@ -512,246 +520,330 @@ def vue_modifier_client(request, client_id):
 # FACTURATION
 # ─────────────────────────────────────────────
 
+def _documents_visibles(request):
+    """Gérant : tous les documents ; technicien : les siens uniquement."""
+    if est_gerant(request.user):
+        return DevisFacture.objects.all()
+    profil = get_profil_technicien(request.user)
+    return DevisFacture.objects.filter(technicien=profil) if profil else DevisFacture.objects.none()
+
+
+def _document_ou_404(request, facture_id):
+    return get_object_or_404(_documents_visibles(request), pk=facture_id)
+
+
 @login_required
 def vue_liste_factures(request):
-    """Liste des factures/devis avec filtrage par rôle."""
-    user = request.user
+    """Liste des devis/factures, avec filtres et recherche."""
+    services.maj_statuts_automatiques()
     filtre_type = request.GET.get('type', '')
     filtre_statut = request.GET.get('statut', '')
+    recherche = request.GET.get('q', '').strip()
 
-    if est_gerant(user):
-        factures_qs = DevisFacture.objects.all().select_related('client', 'technicien')
-    else:
-        profil = get_profil_technicien(user)
-        if not profil:
-            return redirect('dashboard')
-        factures_qs = DevisFacture.objects.filter(technicien=profil).select_related('client')
-
+    factures_qs = _documents_visibles(request).select_related('client', 'technicien')
     if filtre_type:
         factures_qs = factures_qs.filter(type_document=filtre_type)
-    if filtre_statut:
+    if filtre_statut == 'a_encaisser':
+        factures_qs = factures_qs.filter(type_document='facture', statut__in=DevisFacture.STATUTS_A_ENCAISSER)
+    elif filtre_statut:
         factures_qs = factures_qs.filter(statut=filtre_statut)
-
-    factures_qs = factures_qs.order_by('-date_emission')
+    if recherche:
+        factures_qs = factures_qs.filter(
+            Q(numero__icontains=recherche) | Q(client__nom__icontains=recherche)
+            | Q(client__prenom__icontains=recherche) | Q(client__entreprise__icontains=recherche)
+        )
 
     context = {
-        'factures': factures_qs,
+        'factures': factures_qs.order_by('-date_emission', '-id'),
         'filtre_type': filtre_type,
         'filtre_statut': filtre_statut,
-        'est_gerant': est_gerant(user),
+        'recherche': recherche,
+        'est_gerant': est_gerant(request.user),
     }
     return render(request, 'facturation/liste.html', context)
 
 
+# ── Formulaire de devis/facture (création et modification) ───────────────
+
+CLES_FORMULAIRE = [
+    'type_document', 'statut', 'client', 'technicien', 'taux_tva_applique', 'remise_pourcent',
+    'date_emission', 'date_echeance', 'date_validite', 'notes', 'description_travaux',
+    'moyen_paiement', 'date_paiement',
+]
+
+
+def _nombre(valeur):
+    """Decimal -> texte sans zéros inutiles (1500.00 -> '1500')."""
+    return format(Decimal(valeur).normalize(), 'f')
+
+
+def _valeurs_formulaire(post=None, doc=None, params=None, rdv=None):
+    """Valeurs affichées par le formulaire : ce que l'utilisateur vient de saisir (en cas d'erreur),
+    le document modifié, ou les valeurs par défaut."""
+    if post is not None:
+        valeurs = {k: post.get(k, '') for k in CLES_FORMULAIRE}
+        lignes = [
+            {'designation': d, 'quantite': q, 'prix': p}
+            for d, q, p in zip_longest(
+                post.getlist('ligne_designation'), post.getlist('ligne_quantite'),
+                post.getlist('ligne_prix'), fillvalue='')
+        ]
+    elif doc is not None:
+        valeurs = {
+            'type_document': doc.type_document, 'statut': doc.statut,
+            'client': doc.client_id, 'technicien': doc.technicien_id,
+            'taux_tva_applique': _nombre(doc.taux_tva_applique),
+            'remise_pourcent': _nombre(doc.remise_pourcent),
+            'date_emission': doc.date_emission.isoformat() if doc.date_emission else '',
+            'date_echeance': doc.date_echeance.isoformat() if doc.date_echeance else '',
+            'date_validite': doc.date_validite.isoformat() if doc.date_validite else '',
+            'notes': doc.notes, 'description_travaux': doc.description_travaux,
+            'moyen_paiement': '', 'date_paiement': '',
+        }
+        lignes = [
+            {'designation': l.designation, 'quantite': _nombre(l.quantite), 'prix': _nombre(l.prix_unitaire)}
+            for l in doc.lignes.all()
+        ]
+    else:
+        valeurs = {k: '' for k in CLES_FORMULAIRE}
+        valeurs.update({
+            'type_document': 'facture', 'statut': 'emise',
+            'client': rdv.client_id if rdv else '', 'technicien': rdv.technicien_id if rdv else '',
+            'taux_tva_applique': _nombre(params.taux_tva), 'remise_pourcent': '0',
+            'date_emission': timezone.localdate().isoformat(),
+        })
+        lignes = [{'designation': rdv.titre if rdv else '', 'quantite': '1', 'prix': ''}]
+    valeurs['client'] = str(valeurs['client'])
+    valeurs['technicien'] = str(valeurs['technicien'])
+    return valeurs, (lignes or [{'designation': '', 'quantite': '1', 'prix': ''}])
+
+
+def _signaler_erreurs(request, form, erreurs_lignes):
+    for champ, erreurs in form.errors.items():
+        etiquette = form.fields[champ].label if champ in form.fields else champ
+        for erreur in erreurs:
+            messages.error(request, f"❌ {etiquette} : {erreur}")
+    for erreur in erreurs_lignes:
+        messages.error(request, f"❌ {erreur}")
+
+
+def _statut_initial(type_doc, demande):
+    if type_doc == 'devis':
+        return demande if demande in ('brouillon', 'envoye') else 'brouillon'
+    return demande if demande in ('brouillon', 'emise', 'payee') else 'emise'
+
+
+def _contexte_formulaire(request, params, valeurs, lignes, mode, rdv=None, doc=None):
+    return {
+        'params': params, 'valeurs': valeurs, 'lignes': lignes, 'mode': mode,
+        'rdv': rdv, 'doc': doc,
+        'clients': Client.objects.all().order_by('nom'),
+        'techniciens': ProfilTechnicien.objects.filter(actif=True),
+        'moyen_paiement_choices': DevisFacture.MOYEN_PAIEMENT,
+        'est_gerant': est_gerant(request.user),
+    }
+
+
 @login_required
 def vue_creer_facture(request, rdv_id=None):
-    """
-    Création d'une facture, optionnellement liée à un RDV.
-    Accessible aux techniciens pour leurs propres RDV terminés.
-    """
-    user = request.user
-    rdv = None
+    """Création d'un devis ou d'une facture, optionnellement liée à un RDV."""
     params = ParametresEntreprise.get_instance()
-
-    if rdv_id:
-        if est_gerant(user):
-            rdv = get_object_or_404(RendezVous, pk=rdv_id)
-        else:
-            profil = get_profil_technicien(user)
-            rdv = get_object_or_404(RendezVous, pk=rdv_id, technicien=profil, statut='termine')
+    profil = None if est_gerant(request.user) else get_profil_technicien(request.user)
+    if not est_gerant(request.user) and not profil:
+        return redirect('dashboard')
+    rdv_qs = RendezVous.objects.all() if profil is None else RendezVous.objects.filter(technicien=profil)
+    rdv = get_object_or_404(rdv_qs, pk=rdv_id) if rdv_id else None
 
     if request.method == 'POST':
-        try:
-            # Récupération du technicien
-            if est_gerant(user):
-                tech_id = request.POST.get('technicien')
-                technicien = get_object_or_404(ProfilTechnicien, pk=tech_id)
-            else:
-                technicien = get_profil_technicien(user)
+        donnees = request.POST.copy()
+        if profil:  # un technicien ne facture qu'en son nom
+            donnees['technicien'] = str(profil.pk)
+        form = DocumentForm(donnees)
+        lignes_lues, erreurs_lignes = lire_lignes(request.POST)
+        if form.is_valid() and not erreurs_lignes:
+            type_doc = form.cleaned_data['type_document']
+            demande = request.POST.get('statut', '')
+            paiement_immediat = type_doc == 'facture' and demande == 'payee'
+            try:
+                with transaction.atomic():
+                    doc = form.save(commit=False)
+                    doc.rendez_vous = rdv
+                    doc.montant_ht = Decimal('0')
+                    # « Payée » à la création = émise + paiement du total (traçabilité des encaissements)
+                    doc.statut = 'emise' if paiement_immediat else _statut_initial(type_doc, demande)
+                    doc.save()
+                    services.remplacer_lignes(doc, lignes_lues)
+                    if paiement_immediat and doc.montant_ttc > 0:
+                        services.enregistrer_paiement(
+                            doc, doc.montant_ttc, en_date(request.POST.get('date_paiement', '')),
+                            request.POST.get('moyen_paiement', ''))
+                messages.success(request, f"✅ {doc.get_type_document_display()} {doc.numero} créé avec succès !")
+                return redirect('detail_facture', facture_id=doc.pk)
+            except ValidationError as e:
+                messages.error(request, "❌ " + " ".join(e.messages))
+        else:
+            _signaler_erreurs(request, form, erreurs_lignes)
+        valeurs, lignes = _valeurs_formulaire(post=donnees)
+    else:
+        valeurs, lignes = _valeurs_formulaire(params=params, rdv=rdv)
 
-            client_id = request.POST.get('client')
-            client = get_object_or_404(Client, pk=client_id)
-            montant_ht = Decimal(request.POST.get('montant_ht', '0').replace(',', '.'))
-            taux_tva = Decimal(request.POST.get('taux_tva', str(params.taux_tva)).replace(',', '.'))
-            type_doc = request.POST.get('type_document', 'facture')
-            statut = request.POST.get('statut', 'emise')
+    return render(request, 'facturation/creer.html', _contexte_formulaire(request, params, valeurs, lignes, 'creation', rdv=rdv))
 
-            # Normalisation métier
 
-            if type_doc == 'devis':
-                statuts_autorises = [
-                    'brouillon',
-                    'envoye',
-                    'accepte',
-                    'refuse',
-                    'expire'
-                ]
+@login_required
+def vue_modifier_document(request, facture_id):
+    """Modification d'un brouillon. Un document émis ne se modifie pas : on le duplique."""
+    doc = _document_ou_404(request, facture_id)
+    if not doc.est_modifiable:
+        messages.error(request, "❌ Un document émis ne peut plus être modifié. Dupliquez-le pour le corriger.")
+        return redirect('detail_facture', facture_id=doc.pk)
+    params = ParametresEntreprise.get_instance()
 
-                if statut not in statuts_autorises:
-                    statut = 'brouillon'
+    if request.method == 'POST':
+        post = request.POST.copy()
+        post['type_document'] = doc.type_document  # le type ne change pas
+        post['technicien'] = str(doc.technicien_id)
+        form = DocumentForm(post, instance=doc)
+        lignes_lues, erreurs_lignes = lire_lignes(post)
+        if form.is_valid() and not erreurs_lignes:
+            try:
+                with transaction.atomic():
+                    doc = form.save(commit=False)
+                    doc.statut = _statut_initial(doc.type_document, post.get('statut', ''))
+                    doc.save()
+                    services.remplacer_lignes(doc, lignes_lues)
+                messages.success(request, f"✅ {doc.numero} mis à jour.")
+                return redirect('detail_facture', facture_id=doc.pk)
+            except ValidationError as e:
+                messages.error(request, "❌ " + " ".join(e.messages))
+        else:
+            _signaler_erreurs(request, form, erreurs_lignes)
+        valeurs, lignes = _valeurs_formulaire(post=post)
+        doc.refresh_from_db()
+    else:
+        valeurs, lignes = _valeurs_formulaire(doc=doc)
 
-            elif type_doc == 'facture':
-                statuts_autorises = [
-                    'brouillon',
-                    'emise',
-                    'payee',
-                    'en_retard',
-                    'annulee'
-                ]
-
-                if statut not in statuts_autorises:
-                    statut = 'emise'
-
-            moyen_paiement = request.POST.get('moyen_paiement', '')
-            date_paiement = request.POST.get('date_paiement') or None
-
-            # Un devis ne gère pas les paiements
-
-            if type_doc == 'devis':
-                moyen_paiement = ''
-                date_paiement = None
-
-            facture = DevisFacture.objects.create(
-                type_document=type_doc,
-                rendez_vous=rdv,
-                client=client,
-                technicien=technicien,
-                description_travaux=request.POST.get('description_travaux', ''),
-                montant_ht=montant_ht,
-                taux_tva_applique=taux_tva,
-                statut=statut,
-                moyen_paiement=moyen_paiement,
-                notes=request.POST.get('notes', ''),
-                date_emission=request.POST.get('date_emission', date.today()),
-                date_echeance=request.POST.get('date_echeance') or None,
-                date_paiement=date_paiement,
-            )
-            messages.success(request, f"✅ {facture.get_type_document_display()} {facture.numero} créée avec succès !")
-            return redirect('detail_facture', facture_id=facture.pk)
-        except Exception as e:
-            messages.error(request, f"❌ Erreur lors de la création : {str(e)}")
-
-    # Pré-remplissage depuis le RDV
-    client_defaut = rdv.client if rdv else None
-    technicien_defaut = rdv.technicien if rdv else get_profil_technicien(user)
-
-    context = {
-        'rdv': rdv,
-        'client_defaut': client_defaut,
-        'technicien_defaut': technicien_defaut,
-        'clients': Client.objects.all().order_by('nom'),
-        'techniciens': ProfilTechnicien.objects.filter(actif=True) if est_gerant(user) else None,
-        'params': params,
-        'taux_tva': params.taux_tva,
-        'moyen_paiement_choices': DevisFacture.MOYEN_PAIEMENT,
-        'est_gerant': est_gerant(user),
-        'aujourd_hui': date.today().isoformat(),
-    }
-    return render(request, 'facturation/creer.html', context)
+    return render(request, 'facturation/creer.html', _contexte_formulaire(request, params, valeurs, lignes, 'edition', doc=doc))
 
 
 @login_required
 def vue_detail_facture(request, facture_id):
-    """Détail d'une facture avec boutons WhatsApp et PDF."""
-    user = request.user
+    """Détail d'un devis/facture : lignes, totaux, paiements, actions."""
+    services.maj_statuts_automatiques()
     params = ParametresEntreprise.get_instance()
-
-    if est_gerant(user):
-        facture = get_object_or_404(DevisFacture, pk=facture_id)
-    else:
-        profil = get_profil_technicien(user)
-        facture = get_object_or_404(DevisFacture, pk=facture_id, technicien=profil)
-
-    # Génération du message WhatsApp pré-rempli
-    symbole = params.symbole_devise
-    msg_whatsapp = (
-        f"Bonjour {facture.client.prenom or facture.client.nom},\n\n"
-        f"Veuillez trouver ci-joint votre {facture.get_type_document_display()} "
-        f"N°{facture.numero} d'un montant de {facture.montant_ttc}{symbole} TTC.\n\n"
-        f"Cordialement,\n{params.responsable or params.nom_entreprise}"
+    facture = get_object_or_404(
+        _documents_visibles(request).select_related('client', 'technicien', 'rendez_vous', 'document_origine'),
+        pk=facture_id,
     )
-    import urllib.parse
-    lien_whatsapp = f"https://wa.me/{facture.client.numero_whatsapp}?text={urllib.parse.quote(msg_whatsapp)}"
+    lien = ''
+    if facture.client.numero_whatsapp:
+        lien = services.lien_whatsapp(facture.client.numero_whatsapp, services.message_document(facture, params))
 
     context = {
-        'facture': facture,
-        'params': params,
-        'lien_whatsapp': lien_whatsapp,
-        'est_gerant': est_gerant(user),
+        'facture': facture, 'params': params,
+        'lignes': facture.lignes.all(), 'paiements': facture.paiements.all(),
+        'lien_whatsapp': lien,
+        'moyen_paiement_choices': DevisFacture.MOYEN_PAIEMENT,
+        'aujourd_hui': timezone.localdate().isoformat(),
+        'est_gerant': est_gerant(request.user),
     }
     return render(request, 'facturation/detail.html', context)
+
+
+TRANSITIONS = {
+    'facture': {
+        'brouillon': {'emise', 'annulee'},
+        'emise': {'payee', 'annulee'},
+        'partielle': {'payee'},
+        'en_retard': {'payee', 'annulee'},
+    },
+    'devis': {
+        'brouillon': {'envoye', 'refuse'},
+        'envoye': {'accepte', 'refuse'},
+        'expire': {'envoye'},
+        'refuse': {'brouillon'},
+    },
+}
 
 
 @login_required
 @require_POST
 def htmx_changer_statut_facture(request, facture_id):
-    """Vue HTMX : changer le statut d'une facture."""
-    user = request.user
-    if est_gerant(user):
-        facture = get_object_or_404(DevisFacture, pk=facture_id)
+    """Vue HTMX : changer le statut d'un devis/facture (transitions autorisées uniquement)."""
+    facture = _document_ou_404(request, facture_id)
+    nouveau = request.POST.get('statut')
+    permises = TRANSITIONS.get(facture.type_document, {}).get(facture.statut, set())
+
+    if nouveau not in permises:
+        messages.error(request, "❌ Transition de statut non autorisée.")
+    elif nouveau == 'annulee' and facture.total_paye > 0:
+        messages.error(request, "❌ Des paiements sont enregistrés : une facture partiellement payée ne s'annule pas.")
     else:
-        profil = get_profil_technicien(user)
-        facture = get_object_or_404(DevisFacture, pk=facture_id, technicien=profil)
+        try:
+            if nouveau == 'payee':
+                # « Marquer payée » = encaisser le reste à payer (garde la trace du paiement)
+                services.enregistrer_paiement(
+                    facture, facture.solde_restant, timezone.localdate(), request.POST.get('moyen', ''))
+            else:
+                facture.statut = nouveau
+                facture.save()
+            facture.refresh_from_db()
+            messages.success(request, f"✅ Statut mis à jour : {facture.get_statut_display()}")
+        except ValidationError as e:
+            messages.error(request, "❌ " + " ".join(e.messages))
 
-    nouveau_statut = request.POST.get('statut')
-    anciens_statuts_valides = ['brouillon', 'emise', 'payee', 'en_retard', 'annulee', 'envoye', 'accepte', 'refuse']
+    return render(request, 'partials/facture_statut.html', {'facture': facture, 'est_gerant': est_gerant(request.user)})
 
-    autorise = False
 
-    # FACTURES
+@login_required
+@require_POST
+def vue_enregistrer_paiement(request, facture_id):
+    """Enregistre un acompte ou le solde d'une facture."""
+    facture = _document_ou_404(request, facture_id)
+    try:
+        brut = request.POST.get('montant', '').replace(' ', '').replace(' ', '').replace(',', '.')
+        services.enregistrer_paiement(
+            facture, Decimal(brut), en_date(request.POST.get('date', '')),
+            request.POST.get('moyen', ''), request.POST.get('note', '')[:200])
+        messages.success(request, "✅ Paiement enregistré.")
+    except (InvalidOperation, ValueError):
+        messages.error(request, "❌ Montant invalide.")
+    except ValidationError as e:
+        messages.error(request, "❌ " + " ".join(e.messages))
+    return redirect('detail_facture', facture_id=facture.pk)
 
-    if facture.type_document == "facture":
 
-        if facture.statut == "brouillon" and nouveau_statut in ["emise", "annulee"]:
-            autorise = True
-
-        elif facture.statut == "emise" and nouveau_statut in ["payee", "annulee"]:
-            autorise = True
-
-    # DEVIS
-
-    elif facture.type_document == "devis":
-
-        if facture.statut == "brouillon" and nouveau_statut in ["envoye", "refuse"]:
-            autorise = True
-
-        elif facture.statut == "envoye" and nouveau_statut in ["accepte", "refuse"]:
-            autorise = True
-
-    if autorise:
-
-        facture.statut = nouveau_statut
-
-        if nouveau_statut == "payee":
-            facture.date_paiement = date.today()
-
-        facture.save()
-
+@login_required
+@require_POST
+def vue_convertir_devis(request, facture_id):
+    """Transforme un devis accepté en facture (brouillon à relire)."""
+    devis = _document_ou_404(request, facture_id)
+    try:
+        facture, creee = services.convertir_devis_en_facture(devis)
         messages.success(
             request,
-            f"✅ Statut mis à jour : {facture.get_statut_display() if hasattr(facture,'get_statut_display') else nouveau_statut}"
-        )
+            f"✅ Facture {facture.numero} créée à partir du devis {devis.numero}. Relisez-la puis émettez-la."
+            if creee else f"Ce devis a déjà été converti : facture {facture.numero}.")
+        return redirect('detail_facture', facture_id=facture.pk)
+    except ValidationError as e:
+        messages.error(request, "❌ " + " ".join(e.messages))
+        return redirect('detail_facture', facture_id=devis.pk)
 
-    else:
 
-        messages.error(
-            request,
-            "❌ Transition de statut non autorisée."
-        )
-
-    return render(request, 'partials/facture_statut.html', {'facture': facture, 'est_gerant': est_gerant(user)})
+@login_required
+@require_POST
+def vue_dupliquer_document(request, facture_id):
+    """Copie un document en brouillon (pour corriger une erreur ou rééditer un devis)."""
+    doc = _document_ou_404(request, facture_id)
+    copie = services.dupliquer_document(doc)
+    messages.success(request, f"✅ Brouillon {copie.numero} créé. Corrigez-le puis émettez-le.")
+    return redirect('modifier_facture', facture_id=copie.pk)
 
 
 @login_required
 def vue_telecharger_pdf(request, facture_id):
-    """Génère et retourne le PDF de la facture via ReportLab."""
-    user = request.user
-    if est_gerant(user):
-        facture = get_object_or_404(DevisFacture, pk=facture_id)
-    else:
-        profil = get_profil_technicien(user)
-        facture = get_object_or_404(DevisFacture, pk=facture_id, technicien=profil)
-
+    """Génère et retourne le PDF du devis/facture via ReportLab."""
+    facture = _document_ou_404(request, facture_id)
     params = ParametresEntreprise.get_instance()
     buffer = generer_pdf_facture(facture, params)
 
@@ -858,8 +950,8 @@ def vue_parametres(request):
             params.email = request.POST.get('email', '')
             params.site_web = request.POST.get('site_web', '')
             params.siret = request.POST.get('siret', '')
-            params.devise = request.POST.get('devise', 'EUR')
-            params.symbole_devise = request.POST.get('symbole_devise', '€')
+            params.devise = request.POST.get('devise', params.devise)
+            params.symbole_devise = request.POST.get('symbole_devise', params.symbole_devise)
             taux_str = request.POST.get('taux_tva', '').strip()
 
             if not taux_str:
@@ -870,8 +962,14 @@ def vue_parametres(request):
                     taux_str.replace(',', '.')
                 )
             except Exception:
-                params.taux_tva = Decimal('20.00')
+                params.taux_tva = Decimal('18.00')
             params.mentions_legales = request.POST.get('mentions_legales', '')
+
+            # Montants et documents
+            params.decimales = _entier_borne(request.POST.get('decimales'), params.decimales, 0, 4)
+            params.validite_devis_jours = _entier_borne(
+                request.POST.get('validite_devis_jours'), params.validite_devis_jours, 1, 365)
+            params.livraisons_actives = request.POST.get('livraisons_actives') == 'on'
 
             # Rappels
             params.rappel_veille = request.POST.get('rappel_veille') == 'on'
@@ -989,14 +1087,14 @@ def htmx_calculer_ttc(request):
     """Calcule le TTC en temps réel pour l'affichage HTMX."""
     try:
         ht = Decimal(request.GET.get('montant_ht', '0').replace(',', '.'))
-        tva = Decimal(request.GET.get('taux_tva', '20').replace(',', '.'))
-        montant_tva = (ht * tva / Decimal('100')).quantize(Decimal('0.01'))
-        ttc = (ht + montant_tva).quantize(Decimal('0.01'))
+        tva = Decimal(request.GET.get('taux_tva', '18').replace(',', '.'))
         params = ParametresEntreprise.get_instance()
+        montant_tva = arrondir(ht * tva / Decimal('100'), params.decimales)
+        ttc = arrondir(ht, params.decimales) + montant_tva
         symbole = params.symbole_devise
         return HttpResponse(
-            f'<span class="text-green-400 font-bold text-xl">{ttc} {symbole}</span>'
-            f'<span class="text-gray-400 text-sm ml-2">(TVA : {montant_tva} {symbole})</span>'
+            f'<span class="text-green-400 font-bold text-xl">{formater_montant(ttc, params.decimales)} {symbole}</span>'
+            f'<span class="text-gray-400 text-sm ml-2">(TVA : {formater_montant(montant_tva, params.decimales)} {symbole})</span>'
         )
     except Exception:
         return HttpResponse('<span class="text-red-400">Valeur invalide</span>')
@@ -1067,11 +1165,13 @@ def vue_statistiques(request):
     annee = int(request.GET.get('annee', annee_courante))
 
     # Query de base pour les factures payées
+    # Revenu = factures payées, rattachées à l'année/au mois du PAIEMENT (et non de l'émission)
     factures = DevisFacture.objects.filter(
         type_document='facture',
         statut='payee',
-        date_emission__year=annee
-    )
+    ).annotate(
+        date_revenu=Coalesce('date_paiement', 'date_emission')
+    ).filter(date_revenu__year=annee)
 
     if tech_id:
         factures = factures.filter(technicien_id=tech_id)
@@ -1084,7 +1184,7 @@ def vue_statistiques(request):
     noms_mois = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"]
 
     for m in range(1, 13):
-        f_mois = factures.filter(date_emission__month=m)
+        f_mois = factures.filter(date_revenu__month=m)
         revenu = f_mois.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')
         nb = f_mois.count()
         stats_mois.append({
@@ -1118,11 +1218,13 @@ def vue_graphiques(request):
     tech_id = request.GET.get('technicien')
     annee = int(request.GET.get('annee', annee_courante))
 
+    # Revenu = factures payées, rattachées à l'année/au mois du PAIEMENT (et non de l'émission)
     factures = DevisFacture.objects.filter(
         type_document='facture',
         statut='payee',
-        date_emission__year=annee
-    )
+    ).annotate(
+        date_revenu=Coalesce('date_paiement', 'date_emission')
+    ).filter(date_revenu__year=annee)
 
     if tech_id:
         factures = factures.filter(technicien_id=tech_id)
@@ -1133,7 +1235,7 @@ def vue_graphiques(request):
     data_interventions = []
 
     for m in range(1, 13):
-        f_mois = factures.filter(date_emission__month=m)
+        f_mois = factures.filter(date_revenu__month=m)
         revenu = f_mois.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')
         data_revenus.append(float(revenu))
         data_interventions.append(f_mois.count())

@@ -28,6 +28,10 @@ BLANC              = colors.white
 NOIR               = colors.black
 
 
+from .formats import formater_montant  # noqa: E402
+from xml.sax.saxutils import escape as _esc  # noqa: E402
+
+
 def generer_pdf_facture(facture, params):
     """
     Génère un PDF de facture/devis professionnel.
@@ -158,6 +162,10 @@ def generer_pdf_facture(facture, params):
     )
 
     sym = params.symbole_devise
+    dec = facture.decimales
+
+    def m(valeur):
+        return f"{formater_montant(valeur, dec)} {sym}"
 
     # ══════════════════════════════════════════
     # EN-TÊTE : Entreprise + Type document
@@ -178,7 +186,7 @@ def generer_pdf_facture(facture, params):
             lignes.append(f"Web : {p.site_web}")
 
         if p.siret:
-            lignes.append(f"SIRET : {p.siret}")
+            lignes.append(f"NIF / RCCM : {p.siret}")
 
         return "\n".join(lignes)
 
@@ -213,6 +221,8 @@ def generer_pdf_facture(facture, params):
         Paragraph(f"N° {facture.numero}", style_numero),
         Paragraph(f"Date : {facture.date_emission.strftime('%d/%m/%Y')}", style_numero),
     ]
+    if facture.type_document == 'devis' and facture.date_validite:
+        col_droite.append(Paragraph(f"Valable jusqu'au : {facture.date_validite.strftime('%d/%m/%Y')}", style_numero))
     if facture.date_echeance:
         col_droite.append(Paragraph(f"Échéance : {facture.date_echeance.strftime('%d/%m/%Y')}", style_numero))
 
@@ -298,36 +308,36 @@ def generer_pdf_facture(facture, params):
     # ══════════════════════════════════════════
     # TABLEAU DES PRESTATIONS
     # ══════════════════════════════════════════
+    avec_tva = facture.taux_tva_applique > 0
     entetes = [
         Paragraph("DÉSIGNATION", style_cell_header),
+        Paragraph("QTÉ", style_cell_header),
         Paragraph("P.U. HT", style_cell_header),
-        Paragraph(f"TVA {facture.taux_tva_applique}%", style_cell_header),
-        Paragraph("TOTAL TTC", style_cell_header),
+        Paragraph("TOTAL HT", style_cell_header),
     ]
-
     lignes_tableau = [entetes]
-
-    # Description découpée en lignes
-    description = facture.description_travaux or "Prestation de service"
-    lignes_tableau.append([
-        Paragraph(description, style_cell),
-        Paragraph(f"{facture.montant_ht} {sym}", style_cell_right),
-        Paragraph(f"{facture.montant_tva} {sym}", style_cell_right),
-        Paragraph(f"{facture.montant_ttc} {sym}", style_cell_right),
-    ])
+    for l in facture.lignes.all():
+        lignes_tableau.append([
+            Paragraph(_esc(l.designation), style_cell),
+            Paragraph(f"{l.quantite.normalize():f}", style_cell_right),
+            Paragraph(formater_montant(l.prix_unitaire, dec), style_cell_right),
+            Paragraph(formater_montant(l.total, dec), style_cell_right),
+        ])
+    if facture.description_travaux:
+        lignes_tableau.append([Paragraph(_esc(facture.description_travaux), style_small), '', '', ''])
 
     # RDV associé (si existant)
     if facture.rendez_vous:
         rdv = facture.rendez_vous
         rdv_txt = f"Intervention du {rdv.date_debut.strftime('%d/%m/%Y à %H:%M')}"
         if rdv.adresse_effective:
-            rdv_txt += f"\n{rdv.adresse_effective}"
+            rdv_txt += f"<br/>{_esc(rdv.adresse_effective)}"
         lignes_tableau.append([
             Paragraph(rdv_txt, style_small),
             '', '', '',
         ])
 
-    col_widths = [98*mm, 26*mm, 26*mm, 30*mm]
+    col_widths = [96*mm, 16*mm, 32*mm, 36*mm]
     tableau = Table(lignes_tableau, colWidths=col_widths, repeatRows=1)
     tableau.setStyle(TableStyle([
         # En-tête
@@ -357,16 +367,19 @@ def generer_pdf_facture(facture, params):
     # ══════════════════════════════════════════
     # TOTAUX
     # ══════════════════════════════════════════
-    totaux_data = [
-        [
-            Paragraph("Sous-total HT :", style_total_label),
-            Paragraph(f"{facture.montant_ht} {sym}", style_total_value),
-        ],
-        [
-            Paragraph(f"TVA ({facture.taux_tva_applique}%) :", style_total_label),
-            Paragraph(f"{facture.montant_tva} {sym}", style_total_value),
-        ],
-    ]
+    totaux_data = []
+    if facture.remise_pourcent:
+        totaux_data.append([
+            Paragraph("Total des lignes :", style_total_label), Paragraph(m(facture.total_lignes_ht), style_total_value)])
+        totaux_data.append([
+            Paragraph(f"Remise ({facture.remise_pourcent.normalize():f} %) :", style_total_label),
+            Paragraph("- " + m(facture.montant_remise), style_total_value)])
+    totaux_data.append([
+        Paragraph("Total HT :" if avec_tva else "Total :", style_total_label), Paragraph(m(facture.montant_ht), style_total_value)])
+    if avec_tva:
+        totaux_data.append([
+            Paragraph(f"TVA ({facture.taux_tva_applique.normalize():f} %) :", style_total_label),
+            Paragraph(m(facture.montant_tva), style_total_value)])
     totaux_table = Table(totaux_data, colWidths=[145*mm, 35*mm])
     totaux_table.setStyle(TableStyle([
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
@@ -380,8 +393,8 @@ def generer_pdf_facture(facture, params):
 
     # Grand total TTC
     grand_total_data = [[
-        Paragraph("TOTAL TTC", style_grand_total_label),
-        Paragraph(f"{facture.montant_ttc} {sym}", style_grand_total_value),
+        Paragraph("TOTAL TTC" if avec_tva else "TOTAL À PAYER", style_grand_total_label),
+        Paragraph(m(facture.montant_ttc), style_grand_total_value),
     ]]
     gt_table = Table(grand_total_data, colWidths=[145*mm, 35*mm])
     gt_table.setStyle(TableStyle([
@@ -403,17 +416,16 @@ def generer_pdf_facture(facture, params):
 
     if facture.type_document == 'facture':
 
-        if facture.moyen_paiement or facture.date_paiement or facture.notes:
+        paiements = list(facture.paiements.all())
+        if paiements or facture.statut in ('payee', 'partielle'):
             paiement_lignes = []
-            if facture.moyen_paiement:
-                paiement_lignes.append(Paragraph(f"Mode de règlement : {facture.get_moyen_paiement_display()}", style_normal))
-            if facture.date_paiement:
-                paiement_lignes.append(Paragraph(f"Date de paiement : {facture.date_paiement.strftime('%d/%m/%Y')}", style_normal))
+            for pay in paiements:
+                moyen = f" ({pay.get_moyen_display()})" if pay.moyen else ""
+                paiement_lignes.append(Paragraph(f"Paiement du {pay.date.strftime('%d/%m/%Y')}{moyen} : {m(pay.montant)}", style_normal))
+            if facture.statut == 'partielle':
+                paiement_lignes.append(Paragraph(f"<b>Reste à payer : {m(facture.solde_restant)}</b>", style_normal))
             if facture.statut == 'payee':
                 paiement_lignes.append(Paragraph("✓ FACTURE ACQUITTÉE", ParagraphStyle('payee', fontSize=11, fontName='Helvetica-Bold', textColor=COULEUR_VERT)))
-            if facture.notes:
-                paiement_lignes.append(Spacer(1, 2*mm))
-                paiement_lignes.append(Paragraph(f"Notes : {facture.notes}", style_small))
 
             if paiement_lignes:
                 paiement_data = [[paiement_lignes]]
