@@ -52,6 +52,20 @@
   </a>
 </div>
 
+{% if est_gerant %}
+<div class="grid grid-cols-2 gap-3 mb-4">
+  <a href="{% url 'liste_factures' %}?statut=a_encaisser" class="glass-card rounded-xl p-3 border border-transparent hover:border-amber-500/30 block">
+    <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">À encaisser</p>
+    <p class="text-xl font-bold text-amber-400">{{ a_encaisser_total|montant }} <span class="text-xs font-normal">{{ params_entreprise.symbole_devise }}</span></p>
+    {% if factures_en_retard %}<p class="text-[11px] text-red-400 mt-1">{{ factures_en_retard }} en retard</p>{% endif %}
+  </a>
+  <a href="{% url 'liste_factures' %}?type=devis&statut=envoye" class="glass-card rounded-xl p-3 border border-transparent hover:border-blue-500/30 block">
+    <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Devis en attente</p>
+    <p class="text-xl font-bold text-blue-400">{{ devis_en_attente }}</p>
+  </a>
+</div>
+{% endif %}
+
 <div class="flex justify-end mb-6">
     <a href="{% url 'statistiques' %}" class="text-[10px] text-slate-500 flex items-center gap-1">
         Consulter les statistiques détaillées 📊

@@ -19,13 +19,11 @@ Tous les fichiers de données sont situés dans `/data/data/com.kisplanner.app/f
 -   **Médias** : Dossier `media/` (logos et documents).
 
 ## 3. Système de Licence (Logique logicielle)
-Le système de protection est calqué sur votre écosystème KIS Windows.
-
 -   **Identifiant Unique (ID)** : Basé sur le `ANDROID_ID` du téléphone. Affiché sous le format `CUV-XXXXXX`.
--   **Secret de Signature** : `KIS_SECRET_2026`.
--   **Algorithme** : SHA-256 (`machine_id + SECRET + jours + date_expiration`).
--   **Format de Clé** : `KIS-XXXX-XXXX-JOURS-AAAAMMDD`.
--   **Middleware** : Un filtre Django (`LicenceMiddleware`) bloque tout accès tant que `check_license()` est faux.
+-   **Format accepté (depuis 1.1.0)** : uniquement les clés **v4**, `KIS-V4-<TYPE>-<ED>-S<série>-<JOURS>-<AAAAMMJJ>-<SIGNATURE>`, signées en **Ed25519** par le portail KIS. L'application ne contient que la clé publique (`PUBLIC_KEYS` dans `kis_license_client.py`) : elle peut vérifier une clé, pas en fabriquer.
+-   **Anciennes clés (v1 à v3)** : refusées, à l'activation comme à chaque vérification (une licence v1 déjà stockée est invalidée). Elles reposaient sur un secret partagé lisible dans l'APK. `generateur_cles_android.py` est obsolète.
+-   **Contrôles** : clé liée à l'appareil, date d'expiration cohérente avec le fichier, horloge de sécurité (`sys_cache.bin`).
+-   **Middleware** : `LicenceMiddleware` bloque tout accès tant que `check_license()` est faux.
 
 ## 4. Notifications d'Arrière-plan
 Trois mécanismes se complètent (version 1.1.0) :

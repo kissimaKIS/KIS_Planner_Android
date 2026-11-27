@@ -26,6 +26,7 @@ urlpatterns = [
     # ── Clients ───────────────────────────────
     path('clients/', views.vue_liste_clients, name='liste_clients'),
     path('clients/creer/', views.vue_creer_client, name='creer_client'),
+    path('clients/<int:client_id>/', views.vue_detail_client, name='detail_client'),
     path('clients/<int:client_id>/modifier/', views.vue_modifier_client, name='modifier_client'),
 
     # ── Facturation ───────────────────────────

@@ -18,6 +18,13 @@
 - Numérotation sans trou ni doublon ; revenus comptés à la date de paiement.
 - PDF mis à jour.
 
+### Clients et agenda
+- Alerte de conflit d'horaire (confirmation requise), alerte de doublon client, fiche client avec solde dû.
+- Tableau de bord : total à encaisser, factures en retard, devis en attente.
+
+### Licence
+- **Seules les clés v4 signées Ed25519 sont acceptées** ; les clés v1 à v3 (secret partagé) sont refusées. Générateur v1 obsolète.
+
 ### Technique
 - Suite de tests `pytest` (hors APK) ; migrations 0003 (rappels) et 0004 (documents).
 - Android Gradle Plugin 9.3.2.

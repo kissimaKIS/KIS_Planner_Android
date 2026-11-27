@@ -13,6 +13,12 @@
 
 <form method="post" class="space-y-4">
   {% csrf_token %}
+  {% if conflit %}
+  <div class="bg-amber-900/40 border border-amber-600/50 rounded-2xl p-4 text-sm text-amber-200">
+    ⚠️ Ce technicien a déjà un rendez-vous sur ce créneau : {{ conflit }}.
+    <label class="flex items-center gap-2 mt-2 font-semibold"><input type="checkbox" name="forcer" value="1" class="w-5 h-5"> Créer quand même</label>
+  </div>
+  {% endif %}
 
   <div class="glass-card rounded-2xl p-5 space-y-4">
 

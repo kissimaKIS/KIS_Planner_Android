@@ -44,7 +44,7 @@
           {{ client.nom|first|upper }}{% if client.prenom %}{{ client.prenom|first|upper }}{% endif %}
         </div>
         <div class="min-w-0">
-          <p class="font-semibold text-white text-sm truncate">{{ client.nom_complet }}</p>
+          <a href="{% url 'detail_client' client.pk %}" class="block font-semibold text-white text-sm truncate">{{ client.nom_complet }}</a>
           {% if client.entreprise %}
             <p class="text-xs text-blue-400/70 truncate">{{ client.entreprise }}</p>
           {% endif %}

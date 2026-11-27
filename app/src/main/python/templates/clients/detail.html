@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ client.nom_complet }}{% endblock %}
+
+{% block content %}
+<a href="{% url 'liste_clients' %}" class="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-5">← Clients</a>
+
+<div class="glass-card rounded-2xl p-5 mb-4">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-bold text-white">{{ client.nom_complet }}</h1>
+      {% if client.entreprise %}<p class="text-sm text-slate-400">{{ client.entreprise }}</p>{% endif %}
+      {% if client.adresse %}<p class="text-xs text-slate-400 mt-1">{{ client.adresse }}{% if client.ville %}, {{ client.ville }}{% endif %}</p>{% endif %}
+      {% if client.notes %}<p class="text-xs text-slate-500 mt-2 whitespace-pre-line">{{ client.notes }}</p>{% endif %}
+    </div>
+    {% if est_gerant %}<a href="{% url 'modifier_client' client.pk %}" class="text-xs text-blue-400">Modifier</a>{% endif %}
+  </div>
+  <div class="flex gap-2 mt-4">
+    {% if client.telephone %}<a href="tel:{{ client.telephone }}" class="flex-1 text-center bg-slate-700 text-white text-sm py-2.5 rounded-xl">📞 Appeler</a>{% endif %}
+    {% if client.numero_whatsapp %}<a href="https://wa.me/{{ client.numero_whatsapp }}" target="_blank" rel="noopener" class="flex-1 text-center bg-[#25D366] text-white text-sm py-2.5 rounded-xl">WhatsApp</a>{% endif %}
+  </div>
+  {% if solde_du %}
+  <div class="mt-4 bg-amber-900/30 border border-amber-700/40 rounded-xl px-4 py-3 flex justify-between text-sm">
+    <span class="text-amber-200">Reste dû</span>
+    <span class="font-bold text-amber-400">{{ solde_du|montant }} {{ params_entreprise.symbole_devise }}</span>
+  </div>
+  {% endif %}
+</div>
+
+<h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Rendez-vous</h2>
+<div class="space-y-2 mb-5">
+  {% for rdv in rdvs %}
+  <a href="{% url 'detail_rdv' rdv.pk %}" class="block glass-card rounded-xl p-3 text-sm">
+    <div class="flex justify-between gap-2"><span class="text-white truncate">{{ rdv.titre }}</span><span class="text-xs text-slate-400 whitespace-nowrap">{{ rdv.date_debut|date:"d/m/Y H:i" }}</span></div>
+    <p class="text-xs text-slate-500">{{ rdv.get_statut_display }}{% if est_gerant %} · {{ rdv.technicien.nom_complet }}{% endif %}</p>
+  </a>
+  {% empty %}<p class="text-sm text-slate-500">Aucun rendez-vous.</p>{% endfor %}
+</div>
+
+<h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Devis et factures</h2>
+<div class="space-y-2">
+  {% for d in documents %}
+  <a href="{% url 'detail_facture' d.pk %}" class="block glass-card rounded-xl p-3 text-sm">
+    <div class="flex justify-between gap-2"><span class="text-white font-mono">{{ d.numero }}</span><span class="text-white">{{ d.montant_ttc|montant }} {{ params_entreprise.symbole_devise }}</span></div>
+    <p class="text-xs text-slate-500">{{ d.statut|libelle_statut }} · {{ d.date_emission|date:"d/m/Y" }}</p>
+  </a>
+  {% empty %}<p class="text-sm text-slate-500">Aucun document.</p>{% endfor %}
+</div>
+{% endblock %}

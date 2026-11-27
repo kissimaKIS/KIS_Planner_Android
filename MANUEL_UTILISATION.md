@@ -10,18 +10,24 @@ Au premier lancement, l'application est verrouillée. Vous devez l'activer.
 1.  **Enregistrement** : Saisissez votre Nom et votre Téléphone. Cliquez sur **"Lancer l'activation"**.
 2.  **Règlement** : Suivez les instructions Mobile Money affichées à l'écran.
 3.  **Validation** : Une fois le paiement envoyé, attendez que le gérant valide votre accès, puis cliquez sur **"Vérifier mon paiement"**.
-4.  **Mode Sans Internet** : Si vous n'avez pas de réseau, cliquez sur **"Activer manuellement"**. Copiez l'ID affiché, envoyez-le par WhatsApp au gérant, et saisissez la clé qu'il vous renverra.
+4.  **Mode Sans Internet** : Si vous n'avez pas de réseau, cliquez sur **"Activer manuellement"**. Copiez l'ID affiché, envoyez-le par WhatsApp au gérant, et saisissez la clé v4 qu'il vous renverra (émise par le portail KIS).
 
 ## 2. Le Tableau de Bord (Accueil)
 C'est votre centre de pilotage.
+-   **À encaisser** : total restant dû sur vos factures (avec le nombre en retard) et **devis en attente** de réponse.
 -   **Cartes de navigation** : Cliquez sur les chiffres en haut (Terminés, En attente...) pour ouvrir instantanément la liste correspondante.
 -   **Graphiques** : Cliquez sur le bouton bleu **"Graphiques"** pour voir l'évolution visuelle de vos revenus.
 -   **RDV du Jour** : La liste en bas vous montre les interventions immédiates classées par technicien.
 
 ## 3. Gestion des Rendez-vous
+-   **Conflits d'horaire** : si le technicien a déjà un RDV sur le créneau, un avertissement s'affiche ; cochez « Créer quand même » pour confirmer.
 -   **Création** : Allez dans le menu RDV -> Nouveau.
 -   **Mémoire intelligente** : Si le client n'existe pas, cliquez sur le **"+"**. Vos données déjà saisies seront conservées pendant que vous créez le client.
 -   **Clôture** : Une fois l'intervention finie, le technicien clique sur **"Terminer"** et saisit ses notes de fin.
+
+## 3 bis. Clients
+-   **Fiche client** : touchez un nom pour voir ses coordonnées, ses rendez-vous, ses devis/factures et ce qu'il vous doit encore.
+-   **Doublons** : créer un client avec un numéro déjà enregistré affiche un avertissement avec un lien vers la fiche existante.
 
 ## 4. Facturation et Devis
 -   **Lignes de prestation** : un document contient autant de lignes que nécessaire (désignation, quantité, prix unitaire). Le total se calcule en direct.

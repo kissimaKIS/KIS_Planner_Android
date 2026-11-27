@@ -29,7 +29,7 @@ from .pdf_generator import generer_pdf_facture
 from .decorators import gerant_required
 from .forms import DocumentForm, lire_lignes
 from .formats import arrondir, formater_montant
-from . import services
+from . import services, agenda
 from .models import _en_date as en_date
 from .backup_utils import (
     SauvegardeInvalide,
@@ -109,6 +109,17 @@ def vue_deconnexion(request):
 # DASHBOARD
 # ─────────────────────────────────────────────
 
+def _indicateurs_encaissement():
+    """Argent à recevoir et devis en attente de réponse, pour le tableau de bord du gérant."""
+    services.maj_statuts_automatiques()
+    dues = DevisFacture.objects.filter(type_document='facture', statut__in=DevisFacture.STATUTS_A_ENCAISSER)
+    return {
+        'a_encaisser_total': sum((f.solde_restant for f in dues), Decimal('0')),
+        'factures_en_retard': dues.filter(statut='en_retard').count(),
+        'devis_en_attente': DevisFacture.objects.filter(type_document='devis', statut='envoye').count(),
+    }
+
+
 @login_required
 def vue_dashboard(request):
     """
@@ -141,6 +152,7 @@ def vue_dashboard(request):
             'total_rdv': rdv_aujourd_hui.count(),
             'rdv_termines': rdv_aujourd_hui.filter(statut='termine').count(),
             'rdv_en_attente': rdv_aujourd_hui.filter(statut__in=RendezVous.STATUTS_ACTIFS).count(),
+            **_indicateurs_encaissement(),
             'livraisons_a_preparer': Livraison.objects.filter(statut='a_preparer').count(),
             'livraisons_en_cours': Livraison.objects.filter(statut='en_cours').count(),
             'techniciens': ProfilTechnicien.objects.filter(actif=True),
@@ -265,16 +277,29 @@ def htmx_cloturer_rdv(request, rdv_id):
     })
 
 
+class ConflitAgenda(Exception):
+    """Le technicien a déjà un rendez-vous sur ce créneau (le gérant peut forcer)."""
+
+
 @login_required
 @gerant_required
 def vue_creer_rdv(request):
     """Création d'un rendez-vous (Gérant uniquement)."""
+    conflit = None
     if request.method == 'POST':
         try:
             tech_id = request.POST.get('technicien')
             client_id = request.POST.get('client')
             technicien = get_object_or_404(ProfilTechnicien, pk=tech_id)
             client = get_object_or_404(Client, pk=client_id)
+
+            debut = agenda.lire_datetime(request.POST.get('date_debut'))
+            if debut and not request.POST.get('forcer'):
+                pris = agenda.conflits(technicien, debut, agenda.lire_datetime(request.POST.get('date_fin')))
+                if pris:
+                    raise ConflitAgenda(" ; ".join(
+                        f"{r.titre} ({timezone.localtime(r.date_debut):%d/%m à %H:%M}, {r.client.nom_complet})"
+                        for r in pris))
 
             rdv = RendezVous.objects.create(
                 technicien=technicien,
@@ -291,6 +316,12 @@ def vue_creer_rdv(request):
 
             messages.success(request, f"✅ Rendez-vous '{rdv.titre}' créé avec succès !")
             return redirect('detail_rdv', rdv_id=rdv.pk)
+        except ConflitAgenda as e:
+            conflit = str(e)
+            temp_data_saisie = {k: request.POST.get(k, '') for k in (
+                'titre', 'technicien', 'client', 'date_debut', 'date_fin',
+                'adresse_intervention', 'priorite', 'description')}
+            request.session['temp_rdv_data'] = temp_data_saisie
         except Exception as e:
             messages.error(request, f"❌ Erreur lors de la création : {str(e)}")
 
@@ -306,6 +337,7 @@ def vue_creer_rdv(request):
         'priorite_choices': RendezVous.PRIORITE_CHOICES,
         'est_gerant': True,
         'temp_data': temp_data,
+        'conflit': conflit,
     }
     return render(request, 'rdv/creer.html', context)
 
@@ -464,8 +496,14 @@ def vue_liste_clients(request):
 @gerant_required
 def vue_creer_client(request):
     """Création d'un client."""
+    doublon = None
     if request.method == 'POST':
         try:
+            tel = (request.POST.get('telephone') or '').strip()
+            doublon = None if request.POST.get('forcer') else (
+                Client.objects.filter(telephone=tel).first() if tel else None)
+            if doublon:
+                raise ValueError("doublon")
             client = Client.objects.create(
                 nom=request.POST.get('nom'),
                 prenom=request.POST.get('prenom', ''),
@@ -484,10 +522,36 @@ def vue_creer_client(request):
                 return redirect('creer_rdv')
 
             return redirect('liste_clients')
+        except ValueError:
+            pass  # doublon : le formulaire est réaffiché avec l'avertissement
         except Exception as e:
             messages.error(request, f"❌ Erreur : {str(e)}")
 
-    return render(request, 'clients/creer.html', {'est_gerant': True})
+    return render(request, 'clients/creer.html', {
+        'est_gerant': True, 'doublon': doublon,
+        'saisie': request.POST if request.method == 'POST' else {}})
+
+
+@login_required
+def vue_detail_client(request, client_id):
+    """Fiche client : coordonnées, rendez-vous, documents et solde dû."""
+    client = get_object_or_404(Client, pk=client_id)
+    if est_gerant(request.user):
+        rdvs = RendezVous.objects.filter(client=client)
+        docs = DevisFacture.objects.filter(client=client)
+    else:
+        profil = get_profil_technicien(request.user)
+        rdvs = RendezVous.objects.filter(client=client, technicien=profil)
+        docs = DevisFacture.objects.filter(client=client, technicien=profil)
+    services.maj_statuts_automatiques()
+    a_encaisser = docs.filter(type_document='facture', statut__in=DevisFacture.STATUTS_A_ENCAISSER)
+    return render(request, 'clients/detail.html', {
+        'client': client,
+        'rdvs': rdvs.select_related('technicien').order_by('-date_debut')[:20],
+        'documents': docs.select_related('technicien').order_by('-date_emission', '-id')[:20],
+        'solde_du': sum((f.solde_restant for f in a_encaisser), Decimal('0')),
+        'est_gerant': est_gerant(request.user),
+    })
 
 
 @login_required
