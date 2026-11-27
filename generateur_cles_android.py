@@ -1,7 +1,10 @@
 """
-KIS Planner - Générateur de clés de licence (PC Gérant)
-Usage : python generateur_cles_android.py
+OBSOLÈTE depuis la version 1.1.0 : KIS Planner n'accepte plus que les clés v4 signées Ed25519 par le
+portail KIS. Les clés produites par ce script (SHA-256 + secret partagé) sont refusées par l'application.
+Garder ce fichier uniquement pour mémoire.
 """
+raise SystemExit("Générateur obsolète : utilisez le portail KIS pour émettre une clé v4.")
+
 import hashlib
 from datetime import datetime, timedelta
 

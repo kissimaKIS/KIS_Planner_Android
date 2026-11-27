@@ -1334,7 +1334,7 @@ def vue_activation(request):
                 messages.success(request, "✅ Application activée avec succès !")
                 return redirect('dashboard')
             else:
-                messages.error(request, "❌ Clé de licence invalide pour cet appareil.")
+                messages.error(request, "❌ Clé invalide pour cet appareil, ou ancien format. Seules les clés v4 émises par le portail KIS sont acceptées : demandez-en une nouvelle.")
 
     context = {
         'display_id': get_display_id(),

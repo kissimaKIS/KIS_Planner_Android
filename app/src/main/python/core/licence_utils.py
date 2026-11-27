@@ -17,6 +17,19 @@ from kis_license_client import KeyInvalid, Profile, SECRET, best_key_version, pa
 PROFIL = Profile(product="KIS Planner", app_dir="KIS Planner", license_file="licence.dat",
                  key_product_code="KIS_PLANNER")
 
+
+def _lire_cle(key):
+    """Lit une clé et n'accepte QUE le format v4, signé Ed25519 par le portail.
+
+    Les formats v1 à v3 reposent sur un secret partagé présent dans toutes les applications : quiconque
+    lit l'APK peut fabriquer une clé valide. Seule une signature Ed25519 ne peut pas être forgée, car
+    l'application ne contient que la clé publique. Lève KeyInvalid pour toute autre clé."""
+    info = parse_key(key, PROFIL, get_machine_id())
+    if info.get("version") != 4:
+        raise KeyInvalid("Cette version de KIS Planner n'accepte que les clés signées v4. "
+                         "Demandez une nouvelle clé d'activation.")
+    return info
+
 def get_data_dir():
     return Path(os.environ.get("KIS_DATA_DIR", "."))
 
@@ -72,7 +85,7 @@ def _verifier_licence():
         # 2-4. Lecture de la clé (historique KIS-XXXX-XXXX-DAYS-YYYYMMDD ou v4 signée Ed25519) :
         # le format, la signature pour cette machine et la date sont vérifiés par le module commun.
         try:
-            info = parse_key(key, PROFIL, get_machine_id())
+            info = _lire_cle(key)
         except KeyInvalid:
             return False
 
@@ -167,7 +180,7 @@ def save_license(key):
     """Valide et enregistre une clé."""
     try:
         try:
-            info = parse_key(key, PROFIL, get_machine_id())
+            info = _lire_cle(key)
         except KeyInvalid:
             return False
         expiry_date = datetime.strptime(info["expires"], "%Y-%m-%d")
@@ -208,7 +221,7 @@ def get_license_info():
         expiry_str = data.get("expiry")
 
         try:
-            days = parse_key(key, PROFIL, get_machine_id())["days"]
+            days = _lire_cle(key)["days"]
         except KeyInvalid:
             days = 0
 

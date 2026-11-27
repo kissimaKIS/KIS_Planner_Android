@@ -29,26 +29,18 @@ def lic(monkeypatch, tmp_path):
     return importlib.reload(licence_utils)
 
 
-def test_cle_valide_enregistree_et_reconnue(lic):
+def test_cle_v1_historique_refusee_meme_valide(lic):
+    """Une clé v1 est correctement signée (SHA-256 + secret) mais n'est plus acceptée :
+    ce secret est lisible dans l'APK, donc n'importe qui pourrait en fabriquer."""
     k = cle(lic.get_machine_id(), 30, datetime.now() + timedelta(days=30))
-    assert lic.save_license(k) is True and lic.check_license() is True
+    assert lic.save_license(k) is False and lic.check_license() is False
 
 
-def test_cle_d_un_autre_appareil_refusee(lic):
-    assert lic.save_license(cle("999", 30, datetime.now() + timedelta(days=30))) is False
-    assert lic.check_license() is False
-
-
-def test_permanente(lic):
-    assert lic.save_license(cle(lic.get_machine_id(), 99999, datetime(2099, 12, 31)))
-    assert lic.get_license_info()["type"] == "Permanente"
-
-
-def test_date_modifiee_refusee(lic):
-    lic.save_license(cle(lic.get_machine_id(), 30, datetime.now() + timedelta(days=30)))
-    data = json.loads(lic.get_license_file().read_text())
-    data["expiry"] = (datetime.now() + timedelta(days=900)).strftime("%Y-%m-%d")
-    lic.get_license_file().write_text(json.dumps(data))
+def test_cle_v1_deja_enregistree_est_invalidee(lic):
+    """Licence v1 déjà stockée par une ancienne version : refusée après mise à jour."""
+    exp = datetime.now() + timedelta(days=30)
+    lic.get_license_file().write_text(json.dumps({
+        "key": cle(lic.get_machine_id(), 30, exp), "expiry": exp.strftime("%Y-%m-%d")}))
     assert lic.check_license() is False
 
 
@@ -77,3 +69,19 @@ def test_cle_v4_d_un_autre_appareil_refusee(lic, monkeypatch):
 def test_l_application_annonce_la_v4():
     import kis_license_client as kc
     assert kc.best_key_version(importlib.import_module("licence_utils").PROFIL) == 4
+
+
+def test_cle_v4_date_modifiee_refusee(lic, monkeypatch):
+    import kis_license_client as kc
+    monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
+    assert lic.save_license(CLE_V4)
+    data = json.loads(lic.get_license_file().read_text())
+    data["expiry"] = "2098-01-01"
+    lic.get_license_file().write_text(json.dumps(data))
+    assert lic.check_license() is False
+
+
+def test_cle_v4_permanente_ou_longue_duree_info(lic, monkeypatch):
+    import kis_license_client as kc
+    monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
+    assert lic.save_license(CLE_V4) and lic.get_license_info()["expire"] == "2099-12-01"
