@@ -1,6 +1,7 @@
 package com.kisplanner.app
 
 import android.Manifest
+import android.app.AlarmManager
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,10 +13,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -26,6 +29,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -40,6 +44,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -98,23 +103,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initNotifications() {
-        creerCanalNotification()
+        Notifications.creerCanaux(this)
         demanderPermissionNotification()
         planifierNotificationsArrierePlan()
-    }
-
-    private fun creerCanalNotification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "kis_planner_notifications",
-                "Notifications KIS Planner",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Notifications pour les rendez-vous et livraisons"
-            }
-            val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
-        }
+        // Recalcule les alarmes de rappel (hors thread principal : lecture SQLite)
+        Thread { RappelScheduler.planifier(applicationContext) }.start()
     }
 
     private fun demanderPermissionNotification() {
@@ -129,14 +122,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Filet de sécurité : toutes les 3 h, WorkManager recalcule les alarmes (voir NotificationWorker). */
     private fun planifierNotificationsArrierePlan() {
-        val workRequest = PeriodicWorkRequestBuilder<NotificationWorker>(2, TimeUnit.HOURS)
+        val workRequest = PeriodicWorkRequestBuilder<NotificationWorker>(3, TimeUnit.HOURS)
             .setInitialDelay(15, TimeUnit.MINUTES)
             .build()
 
+        // UPDATE : remplace l'ancienne planification (toutes les 2 h, qui notifiait en boucle).
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "NotificationCheck",
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             workRequest
         )
     }
@@ -144,6 +139,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun configurerWebView() {
         webView.settings.javaScriptEnabled = true
+        webView.addJavascriptInterface(PontNatif(), "KisNative")
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.allowFileAccess = false
@@ -380,6 +376,54 @@ class MainActivity : AppCompatActivity() {
             Handler(Looper.getMainLooper()).postDelayed({
                 doubleBackToExitPressedOnce = false
             }, 2000)
+        }
+    }
+
+    /**
+     * Fonctions Android appelables depuis les pages de l'application (window.KisNative).
+     * Exposé uniquement à la WebView, qui ne charge que le serveur local protégé par jeton.
+     */
+    inner class PontNatif {
+        /** État des conditions nécessaires à des rappels fiables, en JSON. */
+        @JavascriptInterface
+        fun etatRappels(): String {
+            val notifications = NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()
+            val alarmes = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val exactes = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes.canScheduleExactAlarms()
+            val energie = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val batterieLibre = energie.isIgnoringBatteryOptimizations(packageName)
+            return JSONObject()
+                .put("notifications", notifications)
+                .put("alarmesExactes", exactes)
+                .put("batterieLibre", batterieLibre)
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun ouvrirReglagesNotifications() = lancerReglage {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+
+        @JavascriptInterface
+        fun ouvrirAlarmesExactes() = lancerReglage {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+            } else null
+        }
+
+        @JavascriptInterface
+        fun demanderExclusionBatterie() = lancerReglage {
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
+        }
+
+        private fun lancerReglage(construire: () -> Intent?) {
+            runOnUiThread {
+                try {
+                    construire()?.let { startActivity(it) }
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Réglage indisponible sur ce téléphone", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 

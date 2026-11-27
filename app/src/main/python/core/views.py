@@ -132,7 +132,7 @@ def vue_dashboard(request):
             'rdv_aujourd_hui': rdv_aujourd_hui,
             'total_rdv': rdv_aujourd_hui.count(),
             'rdv_termines': rdv_aujourd_hui.filter(statut='termine').count(),
-            'rdv_en_attente': rdv_aujourd_hui.filter(statut__in=['planifie', 'en_cours']).count(),
+            'rdv_en_attente': rdv_aujourd_hui.filter(statut__in=RendezVous.STATUTS_ACTIFS).count(),
             'livraisons_a_preparer': Livraison.objects.filter(statut='a_preparer').count(),
             'livraisons_en_cours': Livraison.objects.filter(statut='en_cours').count(),
             'techniciens': ProfilTechnicien.objects.filter(actif=True),
@@ -190,7 +190,9 @@ def vue_liste_rdv(request):
 
     if filtre_date:
         rdv_qs = rdv_qs.filter(date_debut__date=filtre_date)
-    if filtre_statut:
+    if filtre_statut == 'actifs':
+        rdv_qs = rdv_qs.filter(statut__in=RendezVous.STATUTS_ACTIFS)
+    elif filtre_statut:
         rdv_qs = rdv_qs.filter(statut=filtre_statut)
 
     rdv_qs = rdv_qs.order_by('-date_debut')
@@ -238,7 +240,7 @@ def htmx_cloturer_rdv(request, rdv_id):
         profil = get_profil_technicien(user)
         rdv = get_object_or_404(RendezVous, pk=rdv_id, technicien=profil)
 
-    if rdv.statut in ['planifie', 'en_cours']:
+    if rdv.statut in RendezVous.STATUTS_ACTIFS:
         notes = request.POST.get('notes_technicien', '')
         rdv.statut = 'termine'
         rdv.termine_le = timezone.now()
@@ -824,6 +826,22 @@ def htmx_changer_statut_livraison(request, livraison_id):
 # PARAMÈTRES (Gérant uniquement)
 # ─────────────────────────────────────────────
 
+def _entier_borne(brut, defaut, minimum, maximum):
+    """Entier compris entre minimum et maximum ; sinon la valeur actuelle est conservée."""
+    try:
+        valeur = int(str(brut).strip())
+    except (TypeError, ValueError):
+        return defaut
+    return valeur if minimum <= valeur <= maximum else defaut
+
+
+def _heure_ou_vide(brut):
+    """'HH:MM' valide, sinon chaîne vide (= fonction désactivée)."""
+    import re
+    brut = (brut or '').strip()
+    return brut if re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', brut) else ''
+
+
 @login_required
 @gerant_required
 def vue_parametres(request):
@@ -854,6 +872,12 @@ def vue_parametres(request):
             except Exception:
                 params.taux_tva = Decimal('20.00')
             params.mentions_legales = request.POST.get('mentions_legales', '')
+
+            # Rappels
+            params.rappel_veille = request.POST.get('rappel_veille') == 'on'
+            params.rappel_avant_1 = _entier_borne(request.POST.get('rappel_avant_1'), params.rappel_avant_1, 0, 1440)
+            params.rappel_avant_2 = _entier_borne(request.POST.get('rappel_avant_2'), params.rappel_avant_2, 0, 1440)
+            params.rappel_recap_heure = _heure_ou_vide(request.POST.get('rappel_recap_heure'))
 
             if 'logo' in request.FILES:
                 params.logo = request.FILES['logo']

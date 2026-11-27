@@ -41,7 +41,7 @@
     <p class="text-2xl font-bold text-emerald-400">{{ rdv_termines }}</p>
   </a>
   <!-- En attente -->
-  <a href="{% url 'liste_rdv' %}?statut=planifie" class="glass-card rounded-xl p-3 border border-transparent hover:border-amber-500/30 block transition-all">
+  <a href="{% url 'liste_rdv' %}?statut=actifs" class="glass-card rounded-xl p-3 border border-transparent hover:border-amber-500/30 block transition-all">
     <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">En attente</p>
     <p class="text-2xl font-bold text-amber-400">{{ rdv_en_attente }}</p>
   </a>
@@ -264,7 +264,7 @@
 
           <!-- Boutons d'action -->
           <div class="flex flex-wrap gap-2">
-            {% if rdv.statut == 'planifie' %}
+            {% if rdv.statut == 'planifie' or rdv.statut == 'en_cours' or rdv.statut == 'reporte' %}
               <!-- Bouton Clôturer avec modal HTMX -->
               <button
                 onclick="document.getElementById('modal-cloturer-{{ rdv.pk }}').classList.remove('hidden')"

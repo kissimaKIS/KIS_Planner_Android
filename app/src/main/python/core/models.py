@@ -52,6 +52,17 @@ class ParametresEntreprise(models.Model):
         default="Merci pour votre confiance."
     )
 
+    # Rappels (lus aussi directement par le code Android : ne pas renommer sans adapter RappelScheduler.kt)
+    rappel_veille = models.BooleanField(
+        default=True, verbose_name="Rappel la veille à 18 h")
+    rappel_avant_1 = models.PositiveSmallIntegerField(
+        default=60, verbose_name="1er rappel avant le RDV (minutes, 0 = aucun)")
+    rappel_avant_2 = models.PositiveSmallIntegerField(
+        default=15, verbose_name="2e rappel avant le RDV (minutes, 0 = aucun)")
+    rappel_recap_heure = models.CharField(
+        max_length=5, blank=True, default="07:30",
+        verbose_name="Récapitulatif du matin (HH:MM, vide = aucun)")
+
     class Meta:
         verbose_name = "Paramètres entreprise"
         verbose_name_plural = "Paramètres entreprise"
@@ -231,6 +242,9 @@ class RendezVous(models.Model):
     cree_le = models.DateTimeField(auto_now_add=True)
     modifie_le = models.DateTimeField(auto_now=True)
     termine_le = models.DateTimeField(null=True, blank=True, verbose_name="Terminé le")
+
+    # Un RDV reporté reste à honorer : il doit être rappelé et compté « en attente ».
+    STATUTS_ACTIFS = ['planifie', 'en_cours', 'reporte']
 
     class Meta:
         verbose_name = "Rendez-vous"

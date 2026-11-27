@@ -1,0 +1,33 @@
+/* KIS Planner - styles complémentaires.
+   app.css est une compilation Tailwind figée : une classe absente n'y sera pas générée.
+   Les composants ajoutés après coup (préfixe kx-) sont donc définis ici. */
+
+.kx-alerte {
+  background: rgba(120, 53, 15, 0.35);
+  border: 1px solid rgba(217, 119, 6, 0.5);
+  color: #fcd34d;
+  border-radius: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.kx-info {
+  background: rgba(30, 58, 138, 0.3);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  color: #bfdbfe;
+  border-radius: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.kx-btn-mini {
+  display: inline-block;
+  background: #334155;
+  color: #fff;
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin: 0.4rem 0.4rem 0 0;
+}
+.kx-btn-mini:hover { background: #475569; }

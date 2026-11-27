@@ -133,6 +133,47 @@
     </div>
   </div>
 
+  <!-- Rappels -->
+  <div class="glass-card rounded-2xl p-5 space-y-4">
+    <h2 class="text-sm font-bold text-white flex items-center gap-2">
+      <span class="w-6 h-6 rounded-lg bg-amber-600/30 flex items-center justify-center text-amber-400 text-xs">🔔</span>
+      Rappels de rendez-vous
+    </h2>
+
+    <label class="flex items-center gap-3 text-sm text-slate-300">
+      <input type="checkbox" name="rappel_veille" {% if params.rappel_veille %}checked{% endif %}
+             class="w-4 h-4 rounded">
+      Me rappeler la veille, à 18 h
+    </label>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">1er rappel avant le RDV (min)</label>
+        <input type="number" name="rappel_avant_1" value="{{ params.rappel_avant_1 }}" min="0" max="1440"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-400 mb-1.5">2e rappel avant le RDV (min)</label>
+        <input type="number" name="rappel_avant_2" value="{{ params.rappel_avant_2 }}" min="0" max="1440"
+          class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+                 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+    <p class="text-[11px] text-slate-500 -mt-2">0 = pas de rappel. Les rappels sont recalculés dès qu'un rendez-vous est créé, déplacé ou annulé.</p>
+
+    <div>
+      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Récapitulatif du matin</label>
+      <input type="time" name="rappel_recap_heure" value="{{ params.rappel_recap_heure }}"
+        class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <p class="text-[11px] text-slate-500 mt-1">Vos RDV du jour et vos factures en retard. Laissez vide pour le désactiver.</p>
+    </div>
+
+    <!-- Diagnostic : rempli par l'application Android si elle est présente -->
+    <div id="etat-rappels" class="space-y-2"></div>
+  </div>
+
   <!-- Mentions légales -->
   <div class="glass-card rounded-2xl p-5 space-y-4">
     <h2 class="text-sm font-bold text-white flex items-center gap-2">
@@ -168,4 +209,35 @@
     </a>
 </div>
 </form>
+<script>
+// Diagnostic des rappels : l'application Android expose KisNative (voir MainActivity.kt).
+(function () {
+  if (!window.KisNative || !document.getElementById('etat-rappels')) return;
+  var etat;
+  try { etat = JSON.parse(window.KisNative.etatRappels()); } catch (e) { return; }
+  var zone = document.getElementById('etat-rappels');
+  function alerte(texte, libelle, action) {
+    var d = document.createElement('div');
+    d.className = 'kx-alerte';
+    d.appendChild(document.createTextNode(texte));
+    d.appendChild(document.createElement('br'));
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kx-btn-mini';
+    b.textContent = libelle;
+    b.onclick = function () { window.KisNative[action](); };
+    d.appendChild(b);
+    zone.appendChild(d);
+  }
+  if (!etat.notifications) alerte("Les notifications sont désactivées pour KIS Planner : aucun rappel ne s'affichera.", "Ouvrir les réglages", "ouvrirReglagesNotifications");
+  if (!etat.alarmesExactes) alerte("Android n'autorise pas les alarmes exactes : un rappel peut arriver avec du retard.", "Autoriser les alarmes exactes", "ouvrirAlarmesExactes");
+  if (!etat.batterieLibre) alerte("L'économie d'énergie peut retarder ou bloquer les rappels (surtout sur Samsung, Xiaomi, Tecno, Infinix).", "Désactiver l'optimisation de la batterie", "demanderExclusionBatterie");
+  if (!zone.children.length) {
+    var ok = document.createElement('div');
+    ok.className = 'kx-info';
+    ok.textContent = "✅ Rappels prêts : notifications, alarmes exactes et batterie sont correctement réglés.";
+    zone.appendChild(ok);
+  }
+})();
+</script>
 {% endblock %}
