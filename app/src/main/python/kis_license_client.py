@@ -18,6 +18,7 @@ recopiez-le (le numéro de version ci-dessous dit quelle copie vous avez).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib import error, request
 
-__version__ = "1.1.0"
+__version__ = "1.3.0"
 
 DEFAULT_API_URL = "https://kissima.pythonanywhere.com/api/v1/activate/"
 API_URL = os.getenv("KIS_LICENSE_API_URL", DEFAULT_API_URL)
@@ -65,6 +66,101 @@ def machine_id() -> str:
     return str(uuid.getnode())
 
 
+# ----------------------------------------------------------------- signature asymétrique (v4)
+# Clés PUBLIQUES du portail (hexadécimal, 64 caractères). Elles ne servent qu'à vérifier : elles ne
+# permettent pas de fabriquer une clé de licence. Plusieurs clés sont possibles pour renouveler la clé du
+# portail sans casser les licences déjà émises. Tant que la liste est vide, les clés v4 sont refusées et
+# l'application n'annonce pas key_version 4 (elle continue avec les formats v1 à v3).
+PUBLIC_KEYS: tuple = (
+    "fddeb5f69b3c53126ea26d45bf1c25c27a865e32fecc9ec44a17b332ee1d0394",  # portail KIS, 2026-11
+)
+
+_P = 2 ** 255 - 19
+_Q = 2 ** 252 + 27742317777372353535851937790883648493
+_D = -121665 * pow(121666, _P - 2, _P) % _P
+_SQRT_M1 = pow(2, (_P - 1) // 4, _P)
+
+
+def _inv(x):
+    return pow(x, _P - 2, _P)
+
+
+def _padd(a, b):
+    A = (a[1] - a[0]) * (b[1] - b[0]) % _P
+    B = (a[1] + a[0]) * (b[1] + b[0]) % _P
+    C = 2 * a[3] * b[3] * _D % _P
+    D = 2 * a[2] * b[2] % _P
+    E, F, G, H = B - A, D - C, D + C, B + A
+    return (E * F % _P, G * H % _P, F * G % _P, E * H % _P)
+
+
+def _pmul(s, point):
+    q = (0, 1, 1, 0)
+    while s > 0:
+        if s & 1:
+            q = _padd(q, point)
+        point = _padd(point, point)
+        s >>= 1
+    return q
+
+
+def _pequal(a, b):
+    return (a[0] * b[2] - b[0] * a[2]) % _P == 0 and (a[1] * b[2] - b[1] * a[2]) % _P == 0
+
+
+def _recover_x(y, sign):
+    if y >= _P:
+        return None
+    x2 = (y * y - 1) * _inv(_D * y * y + 1)
+    if x2 == 0:
+        return None if sign else 0
+    x = pow(x2, (_P + 3) // 8, _P)
+    if (x * x - x2) % _P != 0:
+        x = x * _SQRT_M1 % _P
+    if (x * x - x2) % _P != 0:
+        return None
+    if (x & 1) != sign:
+        x = _P - x
+    return x
+
+
+_GY = 4 * _inv(5) % _P
+_GX = _recover_x(_GY, 0)
+_G = (_GX, _GY, 1, _GX * _GY % _P)
+
+
+def _decompress(data):
+    if len(data) != 32:
+        return None
+    y = int.from_bytes(data, "little")
+    sign = y >> 255
+    y &= (1 << 255) - 1
+    x = _recover_x(y, sign)
+    return None if x is None else (x, y, 1, x * y % _P)
+
+
+def ed25519_verify(public: bytes, message: bytes, sig: bytes) -> bool:
+    """Vérifie une signature Ed25519 (RFC 8032) en Python pur : rien à installer, marche sur Android (Chaquopy)."""
+    if len(public) != 32 or len(sig) != 64:
+        return False
+    a_point, r_point = _decompress(public), _decompress(sig[:32])
+    if a_point is None or r_point is None:
+        return False
+    s = int.from_bytes(sig[32:], "little")
+    if s >= _Q:
+        return False
+    h = int.from_bytes(hashlib.sha512(sig[:32] + public + message).digest(), "little") % _Q
+    return _pequal(_pmul(s, _G), _padd(r_point, _pmul(h, a_point)))
+
+
+def best_key_version(profile: "Profile" = None) -> int:
+    """Version de clé à annoncer au portail : 4 si le module connaît une clé publique ET que le profil de
+    l'application sait son code produit signé (key_product_code) ; sinon 2."""
+    if PUBLIC_KEYS and (profile is None or profile.key_product_code):
+        return 4
+    return 2
+
+
 # ------------------------------------------------------------------------------ signature
 def signature(machine, days, expiry, product_code=None, edition_code=None, serie=1) -> str:
     """Signature d'une clé. Sans édition : format historique. Avec édition : produit et édition signés ;
@@ -88,6 +184,8 @@ def parse_key(key, profile: Profile, machine: str | None = None) -> dict:
     parts = str(key or "").strip().upper().split("-")
     kind = edition_code = None
     serie = 1
+    if len(parts) == 8 and parts[0] == "KIS" and parts[1] == "V4":
+        return _parse_v4(parts, profile, machine)
     if len(parts) == 7 and parts[0] == "KIS":                       # v2 : KIS-TYPE-ED-SIG-SIG-JOURS-ÉCHÉANCE
         if parts[1] not in ("SUB", "PER") or parts[2] not in profile.key_editions:
             raise KeyInvalid("Clé de licence reçue dans un format invalide.")
@@ -122,6 +220,35 @@ def parse_key(key, profile: Profile, machine: str | None = None) -> dict:
     }
     if edition_code:
         result["edition"] = profile.key_editions[edition_code]
+    return result
+
+
+def _parse_v4(parts, profile: Profile, machine):
+    """KIS-V4-<TYPE>-<ED>-S<série>-<JOURS>-<AAAAMMJJ>-<SIGNATURE> : signature Ed25519 du portail."""
+    _, _, kind, ed, serie_part, days_part, expiry, sig_text = parts
+    if kind not in ("SUB", "PER") or not (serie_part[:1] == "S" and serie_part[1:].isdigit()):
+        raise KeyInvalid("Clé de licence reçue dans un format invalide.")
+    if ed != "0" and ed not in profile.key_editions:
+        raise KeyInvalid("Clé de licence reçue dans un format invalide.")
+    if not profile.key_product_code:
+        raise KeyInvalid("Cette application ne sait pas encore lire ce type de clé.")
+    if not PUBLIC_KEYS:
+        raise KeyInvalid("Cette version de l'application ne sait pas encore lire ce type de clé.")
+    try:
+        days = int(days_part)
+        datetime.strptime(expiry, "%Y%m%d")
+        sig = base64.b32decode(sig_text + "=" * (-len(sig_text) % 8))
+    except (ValueError, TypeError):
+        raise KeyInvalid("Clé de licence reçue avec des paramètres invalides.")
+    serie = int(serie_part[1:])
+    message = "|".join(["KIS4", str(machine or machine_id()).strip().upper(), profile.key_product_code, ed,
+                        str(serie), kind, str(days), expiry]).encode("utf-8")
+    if not any(ed25519_verify(bytes.fromhex(k), message, sig) for k in PUBLIC_KEYS):
+        raise KeyInvalid("La clé retournée par le serveur n'est pas valide pour cet ordinateur.")
+    result = {"days": days, "expires": datetime.strptime(expiry, "%Y%m%d").date().isoformat(),
+              "kind": kind, "serie": serie, "version": 4}
+    if ed != "0":
+        result["edition"] = profile.key_editions[ed]
     return result
 
 

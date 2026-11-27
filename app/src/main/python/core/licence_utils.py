@@ -10,9 +10,11 @@ from pathlib import Path
 
 # La lecture des clés et le secret partagé sont dans kis_license_client.py (commun à tous les logiciels KIS,
 # copie du dépôt du portail : ne pas le modifier ici). Planner n'a pas d'éditions : format historique seul.
-from kis_license_client import KeyInvalid, Profile, SECRET, parse_key, signature
+from kis_license_client import KeyInvalid, Profile, SECRET, best_key_version, parse_key, signature
 
-PROFIL = Profile(product="KIS Planner", app_dir="KIS Planner", license_file="licence.dat")
+# key_product_code : produit signé dans les clés v4 (signature Ed25519 du portail).
+PROFIL = Profile(product="KIS Planner", app_dir="KIS Planner", license_file="licence.dat",
+                 key_product_code="KIS_PLANNER")
 
 def get_data_dir():
     return Path(os.environ.get("KIS_DATA_DIR", "."))
@@ -66,21 +68,15 @@ def check_license():
         if datetime.now() > expiry_date:
             return False
 
-        # 2. Décomposition de la clé KIS-XXXX-XXXX-DAYS-YYYYMMDD
-        parts = key.split("-")
-        if len(parts) != 5:
-            return False
-
-        expiry_str = parts[4]
-
-        # 3. Vérification cohérence date
-        if expiry_date.strftime("%Y%m%d") != expiry_str:
-            return False
-
-        # 4. Vérification signature machine
+        # 2-4. Lecture de la clé (historique KIS-XXXX-XXXX-DAYS-YYYYMMDD ou v4 signée Ed25519) :
+        # le format, la signature pour cette machine et la date sont vérifiés par le module commun.
         try:
-            parse_key(key, PROFIL, get_machine_id())
+            info = parse_key(key, PROFIL, get_machine_id())
         except KeyInvalid:
+            return False
+
+        # 3. Cohérence entre la date du fichier et celle de la clé
+        if expiry_date.strftime("%Y-%m-%d") != info["expires"]:
             return False
 
         # 5. Protection horloge (optionnel sur Android mais recommandé)
@@ -125,16 +121,11 @@ def save_clock(key):
 def save_license(key):
     """Valide et enregistre une clé."""
     try:
-        parts = key.split("-")
-        if len(parts) != 5: return False
-
-        expiry_str = parts[4]
-        expiry_date = datetime.strptime(expiry_str, "%Y%m%d")
-
         try:
-            parse_key(key, PROFIL, get_machine_id())
+            info = parse_key(key, PROFIL, get_machine_id())
         except KeyInvalid:
             return False
+        expiry_date = datetime.strptime(info["expires"], "%Y-%m-%d")
 
         data = {
             "key": key,
@@ -170,8 +161,10 @@ def get_license_info():
         key = data.get("key", "")
         expiry_str = data.get("expiry")
 
-        parts = key.split("-")
-        days = int(parts[3]) if len(parts) == 5 else 0
+        try:
+            days = parse_key(key, PROFIL, get_machine_id())["days"]
+        except KeyInvalid:
+            days = 0
 
         if days >= 9999:
             licence_type = "Permanente"

@@ -35,6 +35,8 @@ from .licence_utils import (
     get_display_id, get_machine_id, save_license, check_license,
     get_remaining_days, generate_signature
 )
+from kis_license_client import best_key_version
+from .licence_utils import PROFIL
 import urllib.request
 import urllib.error # Ajouté
 import json
@@ -1281,7 +1283,9 @@ def htmx_verifier_activation(request):
         "machine_id": machine_id,
         "nom": nom,
         "telephone": telephone,
-        "produit": "KIS Planner"
+        "produit": "KIS Planner",
+        # 4 : Planner sait lire les clés signées Ed25519 (si le module connaît la clé publique du portail).
+        "key_version": best_key_version(PROFIL),
     }
 
     try:

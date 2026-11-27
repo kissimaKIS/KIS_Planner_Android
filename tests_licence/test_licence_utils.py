@@ -54,3 +54,26 @@ def test_date_modifiee_refusee(lic):
 
 def test_texte_quelconque_refuse(lic):
     assert lic.save_license("n'importe quoi") is False
+
+
+CLE_V4 = ("KIS-V4-SUB-0-S1-360-20991201-ZC4F6H2A6XGNMR4AVDQVTWIDRMLKWJ2I5RGSV75CWPKARWILEKE3L2PF264W2RSKYPQJXYZR43ICIYBJCBFJYMWIUMBFV3QKD6QUAAQ")
+PUB_TEST = "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8"
+
+
+def test_cle_v4_signee_par_le_portail_acceptee(lic, monkeypatch):
+    import kis_license_client as kc
+    monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
+    assert lic.PROFIL.key_product_code == "KIS_PLANNER"
+    assert lic.save_license(CLE_V4) is True and lic.check_license() is True
+
+
+def test_cle_v4_d_un_autre_appareil_refusee(lic, monkeypatch):
+    import kis_license_client as kc
+    monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
+    monkeypatch.setenv("KIS_ANDROID_ID", "autre")
+    assert lic.save_license(CLE_V4) is False
+
+
+def test_l_application_annonce_la_v4():
+    import kis_license_client as kc
+    assert kc.best_key_version(importlib.import_module("licence_utils").PROFIL) == 4
