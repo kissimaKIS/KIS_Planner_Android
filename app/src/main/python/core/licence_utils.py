@@ -8,7 +8,11 @@ from pathlib import Path
 # CONFIG
 # =========================
 
-SECRET = "KIS_SECRET_2026"
+# La lecture des clés et le secret partagé sont dans kis_license_client.py (commun à tous les logiciels KIS,
+# copie du dépôt du portail : ne pas le modifier ici). Planner n'a pas d'éditions : format historique seul.
+from kis_license_client import KeyInvalid, Profile, SECRET, parse_key, signature
+
+PROFIL = Profile(product="KIS Planner", app_dir="KIS Planner", license_file="licence.dat")
 
 def get_data_dir():
     return Path(os.environ.get("KIS_DATA_DIR", "."))
@@ -36,9 +40,7 @@ def get_display_id():
 # =========================
 
 def generate_signature(machine, days, expiry_str):
-    raw = machine + SECRET + str(days) + expiry_str
-    sig = hashlib.sha256(raw.encode()).hexdigest()
-    return sig[:8].upper()
+    return signature(machine, days, expiry_str)
 
 def generate_license_fingerprint(key):
     raw = key + SECRET
@@ -69,8 +71,6 @@ def check_license():
         if len(parts) != 5:
             return False
 
-        sig_part = parts[1] + parts[2]
-        days = int(parts[3])
         expiry_str = parts[4]
 
         # 3. Vérification cohérence date
@@ -78,10 +78,9 @@ def check_license():
             return False
 
         # 4. Vérification signature machine
-        machine = get_machine_id()
-        expected_sig = generate_signature(machine, days, expiry_str)
-
-        if sig_part != expected_sig:
+        try:
+            parse_key(key, PROFIL, get_machine_id())
+        except KeyInvalid:
             return False
 
         # 5. Protection horloge (optionnel sur Android mais recommandé)
@@ -129,15 +128,12 @@ def save_license(key):
         parts = key.split("-")
         if len(parts) != 5: return False
 
-        days = int(parts[3])
         expiry_str = parts[4]
         expiry_date = datetime.strptime(expiry_str, "%Y%m%d")
 
-        machine = get_machine_id()
-        sig_part = parts[1] + parts[2]
-        expected_sig = generate_signature(machine, days, expiry_str)
-
-        if sig_part != expected_sig:
+        try:
+            parse_key(key, PROFIL, get_machine_id())
+        except KeyInvalid:
             return False
 
         data = {
