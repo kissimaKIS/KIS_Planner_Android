@@ -8,7 +8,7 @@ L'application est une solution hybride combinant la performance native d'Android
 -   **Frontend Mobile** : Activité native Kotlin utilisant un `WebView` haute performance.
 -   **Serveur Local** : Serveur Django 5.0.6 s'exécutant sur le téléphone via **Chaquopy**.
 -   **Base de données** : SQLite 3, stockée dans le dossier privé de l'application.
--   **Communication** : L'interface web communique avec le serveur local via `127.0.0.1:8000`.
+-   **Communication** : L'interface web communique avec le serveur local via `127.0.0.1` sur un port aléatoire choisi à chaque démarrage (voir 4 bis).
 
 ## 2. Emplacements des fichiers (Sur le téléphone)
 Tous les fichiers de données sont situés dans `/data/data/com.kisplanner.app/files/` :
@@ -28,11 +28,24 @@ Le système de protection est calqué sur votre écosystème KIS Windows.
 -   **Middleware** : Un filtre Django (`LicenceMiddleware`) bloque tout accès tant que `check_license()` est faux.
 
 ## 4. Notifications d'Arrière-plan
-Les rappels sont gérés par le composant Android **WorkManager** :
--   **Classe** : `NotificationWorker.kt`.
--   **Fréquence** : Vérification toutes les 2 heures.
--   **Logique** : Le Worker Kotlin ouvre directement le fichier SQLite `kis_planner.sqlite3` en lecture seule pour extraire les rendez-vous et livraisons du jour.
--   **Interaction** : Cliquer sur une notification déclenche un `Intent` qui réveille la `MainActivity`.
+Trois mécanismes se complètent (version 1.1.0) :
+-   **Alarmes exactes** (`RappelScheduler.kt`, `AlarmManager.setExactAndAllowWhileIdle`) : une alarme par rappel (veille, X minutes avant) et un récapitulatif matinal, planifiées à chaque modification de RDV (signal Django → `KisNative.resynchroniserRappels`). Codes de requête `(id*10+k)` et `CODE_RECAP`.
+-   **`RappelReceiver`** : affiche la notification et se replanifie ; relancé au redémarrage, à la mise à jour de l'app et au changement d'heure.
+-   **WorkManager** (`NotificationWorker.kt`, toutes les 2 h) : filet de sécurité qui relit `kis_planner.sqlite3` en lecture seule.
+-   Les RDV **reportés** comptent comme actifs (`RendezVous.STATUTS_ACTIFS`). Réglages (heures, délais) dans la table `ParametresEntreprise` (`rappel_*`).
+-   Permission « alarmes et rappels » demandée sur Android 12+ ; désactiver l'optimisation batterie pour l'app sur certains téléphones.
+
+## 4 bis. Serveur local et sécurité
+-   Port **aléatoire**, jeton secret transmis par cookie (`/__bootstrap/`) ; `LocalTokenMiddleware` rejette toute requête sans jeton (comparaison `hmac.compare_digest`).
+-   `DEBUG` coupé, `SECRET_KEY` propre à chaque installation, `network_security_config` (pas de trafic clair hors localhost), exclusion des bases des sauvegardes automatiques Android.
+-   Sauvegardes : API de sauvegarde SQLite, contrôle d'intégrité, rétention par dossier ; chemins résolus par nom de fichier uniquement (anti traversée de répertoires) ; actions destructrices en POST.
+-   Licence : résultat de `check_license()` mis en cache 60 s, invalidé si le fichier change (mtime/taille).
+
+## 4 ter. Facturation (modèle de données)
+-   `DevisFacture` (en-tête, remise, TVA, statut) + `LigneDocument` (lignes) + `Paiement` (versements) + `CompteurDocument` (dernier numéro par type et par année, incrémenté sous `select_for_update`).
+-   Règles métier dans `core/services.py` (paiement, conversion, duplication, statuts automatiques) ; validation dans `core/forms.py` ; formats dans `core/formats.py` (filtre `|montant`).
+-   Migration `0004` : chaque document existant reçoit une ligne unique qui reprend son total.
+-   Tests : `pytest` depuis la racine du dépôt (`tests/`, base SQLite en mémoire, hors APK).
 
 ## 5. Partage et Cloud
 -   **WhatsApp** : Le `WebViewClient` intercepte les schémas `whatsapp://` et `wa.me` pour ouvrir l'application externe.

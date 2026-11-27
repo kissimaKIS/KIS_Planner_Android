@@ -12,7 +12,9 @@ def parametres_entreprise(request):
         params = ParametresEntreprise.get_instance()
     except Exception:
         params = None
-    return {'params_entreprise': params}
+    from django.conf import settings
+    return {'params_entreprise': params,
+            'app_version': settings.APP_VERSION, 'app_build': settings.APP_BUILD}
 
 def utilisateur_infos(request):
     est_gerant = False

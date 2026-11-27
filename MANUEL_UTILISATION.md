@@ -24,10 +24,15 @@ C'est votre centre de pilotage.
 -   **Clôture** : Une fois l'intervention finie, le technicien clique sur **"Terminer"** et saisit ses notes de fin.
 
 ## 4. Facturation et Devis
--   **Génération rapide** : Transformez un rendez-vous terminé en facture en un clic.
--   **Calcul TVA** : Le calcul du TTC est automatique selon le taux configuré dans vos paramètres.
--   **Envoi WhatsApp** : Sur une facture, cliquez sur **"Partager WhatsApp"** pour envoyer un message professionnel pré-rempli au client avec le montant total.
--   **PDF** : Générez et imprimez vos factures au format PDF officiel.
+-   **Lignes de prestation** : un document contient autant de lignes que nécessaire (désignation, quantité, prix unitaire). Le total se calcule en direct.
+-   **Remise et TVA** : remise en pourcentage ; TVA par défaut 18 %, à mettre à **0** si vous n'en facturez pas. Les montants s'affichent sans centimes en FCFA (réglage « Décimales » dans les paramètres).
+-   **Devis → facture** : quand le client accepte (« Accepté par le client »), le bouton **Transformer en facture** crée la facture en brouillon, à relire avant de l'émettre. Un devis ne se convertit qu'une fois.
+-   **Acomptes** : sur une facture émise, enregistrez un paiement partiel (montant, date, moyen). Le statut passe à « Partiellement payée » puis « Payée » quand le solde est atteint ; le reste à payer s'affiche partout.
+-   **Statuts automatiques** : un devis envoyé dont la validité est dépassée devient « Expiré » ; une facture dont l'échéance est dépassée devient « En retard ». Le filtre **À encaisser** de la liste regroupe émises, partielles et en retard.
+-   **Corriger une erreur** : un document émis ne se modifie plus (son numéro est définitif). Annulez-le si aucun paiement n'est enregistré, puis **Dupliquez** en brouillon, corrigez et émettez.
+-   **Envoi WhatsApp** : le message annonce le montant ; le PDF se télécharge puis se joint à la conversation (WhatsApp ne permet pas de joindre un fichier depuis un lien).
+-   **PDF** : lignes, remise, TVA, paiements reçus et reste à payer.
+-   **Statistiques** : le revenu est compté au mois du **paiement**, pas de l'émission.
 
 ## 5. Livraisons
 -   **Automatisation** : Dès qu'une facture est marquée comme **"Payée"**, une livraison est automatiquement créée.
