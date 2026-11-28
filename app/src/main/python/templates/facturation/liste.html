@@ -26,6 +26,7 @@
       <option value="">Tous types</option>
       <option value="facture" {% if filtre_type == 'facture' %}selected{% endif %}>Factures</option>
       <option value="devis" {% if filtre_type == 'devis' %}selected{% endif %}>Devis</option>
+      <option value="avoir" {% if filtre_type == 'avoir' %}selected{% endif %}>Avoirs</option>
     </select>
     <select name="statut"
       class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm
@@ -66,7 +67,7 @@
       <!-- Icône type -->
       <div class="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center text-lg
                   {% if facture.type_document == 'facture' %}bg-blue-900/60{% else %}bg-slate-700{% endif %}">
-        {% if facture.type_document == 'facture' %}📄{% else %}📋{% endif %}
+        {% if facture.type_document == 'facture' %}📄{% elif facture.type_document == 'avoir' %}↩️{% else %}📋{% endif %}
       </div>
 
       <div class="flex-1 min-w-0">

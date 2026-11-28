@@ -221,6 +221,8 @@ def generer_pdf_facture(facture, params):
         Paragraph(f"N° {facture.numero}", style_numero),
         Paragraph(f"Date : {facture.date_emission.strftime('%d/%m/%Y')}", style_numero),
     ]
+    if facture.type_document == 'avoir' and facture.document_origine:
+        col_droite.append(Paragraph(f"Avoir sur la facture {facture.document_origine.numero}", style_numero))
     if facture.type_document == 'devis' and facture.date_validite:
         col_droite.append(Paragraph(f"Valable jusqu'au : {facture.date_validite.strftime('%d/%m/%Y')}", style_numero))
     if facture.date_echeance:
@@ -417,11 +419,16 @@ def generer_pdf_facture(facture, params):
     if facture.type_document == 'facture':
 
         paiements = list(facture.paiements.all())
-        if paiements or facture.statut in ('payee', 'partielle'):
+        avoirs = list(facture.avoirs_emis)
+        if paiements or avoirs or facture.statut in ('payee', 'partielle'):
             paiement_lignes = []
             for pay in paiements:
                 moyen = f" ({pay.get_moyen_display()})" if pay.moyen else ""
                 paiement_lignes.append(Paragraph(f"Paiement du {pay.date.strftime('%d/%m/%Y')}{moyen} : {m(pay.montant)}", style_normal))
+            for av in avoirs:
+                paiement_lignes.append(Paragraph(f"Avoir {av.numero} : - {m(av.montant_ttc)}", style_normal))
+            if avoirs and facture.statut not in ('partielle', 'payee'):
+                paiement_lignes.append(Paragraph(f"<b>Reste à payer : {m(facture.solde_restant)}</b>", style_normal))
             if facture.statut == 'partielle':
                 paiement_lignes.append(Paragraph(f"<b>Reste à payer : {m(facture.solde_restant)}</b>", style_normal))
             if facture.statut == 'payee':

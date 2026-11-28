@@ -38,6 +38,21 @@
       {% endif %}
       {% if facture.statut == 'payee' %}<span class="text-emerald-400 text-sm font-semibold">✓ Facture payée</span>{% endif %}
       {% if facture.statut == 'annulee' %}<span class="text-red-400 text-sm font-semibold">✕ Facture annulée</span>{% endif %}
+    {% elif facture.type_document == 'avoir' %}
+      {% if facture.statut == 'brouillon' %}
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"emise"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          hx-confirm="Émettre cet avoir ? Il réduira le reste à payer de la facture et ne pourra plus être modifié."
+          class="text-xs bg-blue-700 text-white px-3 py-2 rounded-xl">Émettre l'avoir</button>
+        <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"annulee"}'
+          hx-target="#zone-statut-{{ facture.pk }}" hx-swap="outerHTML"
+          hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'
+          hx-confirm="Annuler cet avoir ?"
+          class="text-xs bg-red-700 text-white px-3 py-2 rounded-xl">Annuler</button>
+      {% endif %}
+      {% if facture.statut == 'emise' %}<span class="text-emerald-400 text-sm font-semibold">✓ Avoir émis</span>{% endif %}
+      {% if facture.statut == 'annulee' %}<span class="text-red-400 text-sm font-semibold">✕ Avoir annulé</span>{% endif %}
     {% else %}
       {% if facture.statut == 'brouillon' or facture.statut == 'expire' %}
         <button hx-post="{% url 'htmx_statut_facture' facture.pk %}" hx-vals='{"statut":"envoye"}'

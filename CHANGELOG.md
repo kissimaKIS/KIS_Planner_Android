@@ -1,6 +1,7 @@
 # Journal des versions
 
 ## 1.1.1 (build 3)
+- Facturation : avoirs (notes de crédit) sur une facture émise ou payée, totaux ou partiels, numérotation AV-AAAA-NNNN. Ils réduisent le reste à payer, sont déduits du revenu des statistiques et apparaissent sur le PDF de la facture.
 - Sécurité : code PIN optionnel (Paramètres > Code PIN), demandé à l'ouverture et après 5 min d'inactivité, 5 essais puis pause de 30 s.
 - RDV : la modification d'un rendez-vous vérifie aussi les conflits d'horaire (case « Enregistrer quand même »).
 - RDV : bouton « Rappeler le RDV sur WhatsApp » vers le client, message modifiable dans Paramètres.

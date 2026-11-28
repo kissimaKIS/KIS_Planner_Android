@@ -97,7 +97,7 @@
 </div>
 
 <!-- Paiement & RDV -->
-{% if facture.moyen_paiement or facture.rendez_vous or facture.date_echeance or paiements %}
+{% if facture.moyen_paiement or facture.rendez_vous or facture.date_echeance or paiements or facture.avoirs_emis or facture.document_origine %}
 <div class="glass-card rounded-2xl p-4 mb-4 space-y-2">
   {% if facture.date_echeance %}
   <div class="flex justify-between text-sm">
@@ -111,6 +111,24 @@
     <span class="text-emerald-400 font-medium">{{ p.montant|montant }} {{ params.symbole_devise }}</span>
   </div>
   {% endfor %}
+  {% for a in facture.avoirs_emis %}
+  <div class="flex justify-between text-sm">
+    <a href="{% url 'detail_facture' a.pk %}" class="text-blue-400">Avoir {{ a.numero }} →</a>
+    <span class="text-amber-400 font-medium">− {{ a.montant_ttc|montant }} {{ params.symbole_devise }}</span>
+  </div>
+  {% endfor %}
+  {% if facture.avoirs_emis %}
+  <div class="flex justify-between text-sm font-semibold">
+    <span class="text-slate-300">Reste à payer</span>
+    <span class="text-white">{{ facture.solde_restant|montant }} {{ params.symbole_devise }}</span>
+  </div>
+  {% endif %}
+  {% if facture.type_document == 'avoir' and facture.document_origine %}
+  <div class="flex justify-between text-sm">
+    <span class="text-slate-400">Facture d'origine</span>
+    <a href="{% url 'detail_facture' facture.document_origine.pk %}" class="text-blue-400">{{ facture.document_origine.numero }} →</a>
+  </div>
+  {% endif %}
   {% if facture.rendez_vous %}
   <div class="flex justify-between text-sm">
     <span class="text-slate-400">RDV associé</span>
@@ -159,9 +177,17 @@
     Télécharger PDF
   </a>
 
+  {% if facture.peut_creer_avoir %}
+  <form method="post" action="{% url 'creer_avoir' facture.pk %}"
+        onsubmit="return confirm('Créer un avoir (note de crédit) sur cette facture ?');">{% csrf_token %}
+    <button class="w-full bg-amber-900/40 hover:bg-amber-800/60 text-amber-200 font-medium py-3 rounded-2xl text-sm border border-amber-700/40">↩️ Créer un avoir</button>
+  </form>
+  {% endif %}
+  {% if facture.type_document != 'avoir' %}
   <form method="post" action="{% url 'dupliquer_facture' facture.pk %}">{% csrf_token %}
     <button class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium py-3 rounded-2xl text-sm">📄 Dupliquer en brouillon</button>
   </form>
+  {% endif %}
 
   <!-- WhatsApp : le PDF est généré puis joint directement à la conversation du client -->
   <a href="{{ lien_whatsapp }}"

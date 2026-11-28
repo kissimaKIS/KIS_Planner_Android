@@ -385,6 +385,7 @@ class DevisFacture(models.Model):
     TYPE_CHOICES = [
         ('devis', 'Devis'),
         ('facture', 'Facture'),
+        ('avoir', 'Avoir'),
     ]
 
     STATUT_DEVIS = [
@@ -556,8 +557,22 @@ class DevisFacture(models.Model):
         return sum((p.montant for p in self.paiements.all()), Decimal('0'))
 
     @property
+    def avoirs_emis(self):
+        """Avoirs émis sur cette facture (un brouillon ou un avoir annulé ne compte pas)."""
+        return self.documents_derives.filter(type_document='avoir', statut='emise')
+
+    @property
+    def total_avoirs(self):
+        return sum((a.montant_ttc for a in self.avoirs_emis), Decimal('0'))
+
+    @property
     def solde_restant(self):
-        return max(self.montant_ttc - self.total_paye, Decimal('0'))
+        """Reste à payer : TTC moins les paiements reçus et les avoirs émis."""
+        return max(self.montant_ttc - self.total_paye - self.total_avoirs, Decimal('0'))
+
+    @property
+    def peut_creer_avoir(self):
+        return self.type_document == 'facture' and self.statut in ('emise', 'partielle', 'payee', 'en_retard')
 
     def recalculer_totaux(self):
         """Recalcule montant_ht (somme des lignes - remise) et l'enregistre."""
@@ -603,7 +618,7 @@ class DevisFacture(models.Model):
         """PREFIXE-AAAA-NNNN, sans trou ni doublon : un compteur par type et par année,
         incrémenté dans une transaction."""
         annee = _en_date(self.date_emission).year
-        prefixe = 'FACT' if self.type_document == 'facture' else 'DEVIS'
+        prefixe = {'facture': 'FACT', 'avoir': 'AV'}.get(self.type_document, 'DEVIS')
         with transaction.atomic():
             compteur, _ = CompteurDocument.objects.select_for_update().get_or_create(
                 type_document=self.type_document,

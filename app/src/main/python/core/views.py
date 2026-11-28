@@ -720,6 +720,8 @@ def _signaler_erreurs(request, form, erreurs_lignes):
 
 
 def _statut_initial(type_doc, demande):
+    if type_doc == 'avoir':
+        return 'brouillon'          # l'émission d'un avoir se fait à part (contrôles sur la facture d'origine)
     if type_doc == 'devis':
         return demande if demande in ('brouillon', 'envoye') else 'brouillon'
     return demande if demande in ('brouillon', 'emise', 'payee') else 'emise'
@@ -819,6 +821,20 @@ def vue_modifier_document(request, facture_id):
 
 
 @login_required
+@require_POST
+def vue_creer_avoir(request, facture_id):
+    """Crée un avoir (brouillon) sur une facture émise ou payée."""
+    facture = _document_ou_404(request, facture_id)
+    try:
+        avoir = services.creer_avoir(facture)
+    except ValidationError as e:
+        messages.error(request, "❌ " + " ".join(e.messages))
+        return redirect('detail_facture', facture_id=facture.pk)
+    messages.success(request, f"✅ Avoir {avoir.numero} créé en brouillon : retirez les lignes à ne pas créditer, puis émettez-le.")
+    return redirect('modifier_facture', facture_id=avoir.pk)
+
+
+@login_required
 def vue_detail_facture(request, facture_id):
     """Détail d'un devis/facture : lignes, totaux, paiements, actions."""
     services.maj_statuts_automatiques()
@@ -853,6 +869,9 @@ TRANSITIONS = {
         'partielle': {'payee'},
         'en_retard': {'payee', 'annulee'},
     },
+    'avoir': {
+        'brouillon': {'emise', 'annulee'},
+    },
     'devis': {
         'brouillon': {'envoye', 'refuse'},
         'envoye': {'accepte', 'refuse'},
@@ -876,7 +895,9 @@ def htmx_changer_statut_facture(request, facture_id):
         messages.error(request, "❌ Des paiements sont enregistrés : une facture partiellement payée ne s'annule pas.")
     else:
         try:
-            if nouveau == 'payee':
+            if facture.type_document == 'avoir' and nouveau == 'emise':
+                services.emettre_avoir(facture)
+            elif nouveau == 'payee':
                 # « Marquer payée » = encaisser le reste à payer (garde la trace du paiement)
                 services.enregistrer_paiement(
                     facture, facture.solde_restant, timezone.localdate(), request.POST.get('moyen', ''))
@@ -1271,6 +1292,15 @@ def vue_restaurer_sauvegarde(request):
     return redirect("sauvegardes")
 
 
+def _avoirs_du_mois(annee, mois, tech_id=None):
+    """Montant HT des avoirs émis ce mois-là : il vient en déduction du revenu."""
+    qs = DevisFacture.objects.filter(type_document='avoir', statut='emise',
+                                     date_emission__year=annee, date_emission__month=mois)
+    if tech_id:
+        qs = qs.filter(technicien_id=tech_id)
+    return qs.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')
+
+
 @login_required
 @gerant_required
 def vue_statistiques(request):
@@ -1303,7 +1333,7 @@ def vue_statistiques(request):
 
     for m in range(1, 13):
         f_mois = factures.filter(date_revenu__month=m)
-        revenu = f_mois.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')
+        revenu = (f_mois.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')) - _avoirs_du_mois(annee, m, tech_id)
         nb = f_mois.count()
         stats_mois.append({
             'nom': noms_mois[m-1],
@@ -1354,7 +1384,7 @@ def vue_graphiques(request):
 
     for m in range(1, 13):
         f_mois = factures.filter(date_revenu__month=m)
-        revenu = f_mois.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')
+        revenu = (f_mois.aggregate(total=Sum('montant_ht'))['total'] or Decimal('0.00')) - _avoirs_du_mois(annee, m, tech_id)
         data_revenus.append(float(revenu))
         data_interventions.append(f_mois.count())
 

@@ -173,3 +173,46 @@ def message_rappel_rdv(rdv, params):
     for cle, val in valeurs.items():
         texte = texte.replace("{" + cle + "}", val)
     return texte
+
+
+def creer_avoir(facture):
+    """Avoir (note de crédit) en brouillon, copie des lignes de la facture : on retire ensuite les lignes
+    ou on baisse les quantités pour un avoir partiel. La facture d'origine n'est jamais modifiée."""
+    if not facture.peut_creer_avoir:
+        raise ValidationError("Un avoir ne peut être créé que sur une facture émise ou payée.")
+    with transaction.atomic():
+        avoir = DevisFacture.objects.create(
+            type_document='avoir', rendez_vous=facture.rendez_vous, client=facture.client,
+            technicien=facture.technicien, document_origine=facture,
+            description_travaux=f"Avoir sur la facture {facture.numero}",
+            remise_pourcent=facture.remise_pourcent, taux_tva_applique=facture.taux_tva_applique,
+            statut='brouillon',
+        )
+        _copier_lignes(facture, avoir)
+    return avoir
+
+
+def emettre_avoir(avoir):
+    """Émet l'avoir (numéro définitif) après contrôle, puis met la facture d'origine à jour."""
+    if avoir.type_document != 'avoir' or avoir.statut != 'brouillon':
+        raise ValidationError("Seul un avoir en brouillon peut être émis.")
+    facture = avoir.document_origine
+    if facture is None or not facture.peut_creer_avoir:
+        raise ValidationError("La facture d'origine n'accepte plus d'avoir.")
+    if avoir.montant_ttc <= 0:
+        raise ValidationError("L'avoir est vide : ajoutez au moins une ligne.")
+    creditable = facture.montant_ttc - facture.total_avoirs
+    if avoir.montant_ttc > creditable:
+        raise ValidationError(
+            f"L'avoir ({formater_montant(avoir.montant_ttc, avoir.decimales)}) dépasse le montant restant "
+            f"à créditer sur la facture ({formater_montant(creditable, facture.decimales)}).")
+    with transaction.atomic():
+        avoir.statut = 'emise'
+        avoir.date_emission = timezone.localdate()
+        avoir.save()
+        facture = DevisFacture.objects.get(pk=facture.pk)
+        if facture.statut in DevisFacture.STATUTS_A_ENCAISSER and facture.solde_restant == 0:
+            # tout est couvert par l'avoir (et les paiements éventuels)
+            facture.statut = 'payee' if facture.total_paye > 0 else 'annulee'
+            facture.save()
+    return avoir
