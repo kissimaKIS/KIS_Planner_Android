@@ -1212,6 +1212,13 @@ def _appliquer_base(chemin, dossier_securite):
     call_command("migrate", interactive=False, verbosity=0)
 
 
+def _renouveler_session(request):
+    """La restauration remplace toute la base, donc aussi la table des sessions : la session de
+    la requête en cours disparaît. Sans nouvelle clé, Django lève SessionInterrupted à la fin de
+    la requête et la WebView affiche « Bad Request (400) » alors que la restauration a réussi."""
+    request.session.cycle_key()
+
+
 @login_required
 @gerant_required
 @require_POST
@@ -1219,6 +1226,7 @@ def vue_restaurer_sauvegarde(request):
     try:
         chemin = resoudre_sauvegarde(request.POST.get("chemin"))
         _appliquer_base(chemin, "securite_avant_restauration")
+        _renouveler_session(request)
         messages.success(
             request,
             "✅ Données restaurées. Une copie de l'état précédent a été conservée par sécurité.",
@@ -1385,6 +1393,7 @@ def vue_importer_sauvegarde_fichier(request):
 def _importer_depuis(request, chemin):
     try:
         _appliquer_base(chemin, "securite_avant_import")
+        _renouveler_session(request)
         messages.success(request, "✅ Données importées. L'état précédent a été conservé par sécurité.")
         return redirect('dashboard')
     except SauvegardeInvalide as e:
