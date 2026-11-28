@@ -53,3 +53,13 @@ def test_contenu_invalide_message_clair(gerant, tmp_path, settings):
     r = gerant.post(reverse("importer_sauvegarde"), {"fichier_db": f}, follow=True)
     assert r.status_code == 200
     assert "Import refusé" in r.content.decode()
+
+
+def test_copies_de_securite_listees(gerant, tmp_path, settings, monkeypatch):
+    from core import backup_utils as bu
+    monkeypatch.setattr(bu, "_racine", lambda: tmp_path / "b")
+    d = tmp_path / "b" / "securite_avant_restauration"
+    d.mkdir(parents=True)
+    (d / "kis_planner_1.sqlite3").write_bytes(b"x")
+    page = gerant.get(reverse("sauvegardes")).content.decode()
+    assert "Copies de sécurité" in page and "securite_avant_restauration/kis_planner_1.sqlite3" in page

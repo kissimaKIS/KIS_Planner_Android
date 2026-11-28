@@ -189,4 +189,30 @@
         {% endfor %}
     </div>
 </div>
+<!-- COPIES DE SÉCURITÉ : l'état des données juste avant chaque import / restauration -->
+{% if copies_securite %}
+<div class="mt-8">
+    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">Copies de sécurité</h2>
+    <p class="text-xs text-slate-500 mb-4">Créées automatiquement juste avant chaque import ou restauration : elles contiennent vos données telles qu'elles étaient à ce moment-là. Utile si une restauration n'a pas donné le résultat attendu.</p>
+    <div class="space-y-3">
+        {% for f in copies_securite %}
+            <div class="glass-card rounded-2xl p-4 border border-slate-700/50 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <p class="text-white font-medium text-sm">{{ f.origine }}</p>
+                    <p class="text-xs text-slate-500 mt-1">{{ f.date }} • {{ f.taille }} Mo</p>
+                </div>
+                <form method="post" action="{% url 'restaurer_sauvegarde' %}"
+                    onsubmit="return confirm('Remplacer TOUTES les données par cette copie ?');" class="shrink-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="chemin" value="{{ f.chemin }}">
+                    <button type="submit"
+                        class="bg-red-900/40 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold px-3 py-2 rounded-lg transition-all border border-red-900/50">
+                        RESTAURER
+                    </button>
+                </form>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}

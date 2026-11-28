@@ -1198,6 +1198,10 @@ def vue_sauvegardes(request):
     return render(request, "parametres/sauvegardes.html", {
         "sauvegardes_manuel": lister_sauvegardes("manuel"),
         "sauvegardes_auto": lister_sauvegardes("auto"),
+        "copies_securite": (
+            [dict(f, origine="Avant un import") for f in lister_sauvegardes("securite_avant_import")]
+            + [dict(f, origine="Avant une restauration") for f in lister_sauvegardes("securite_avant_restauration")]
+        ),
     })
 
 
@@ -1210,6 +1214,7 @@ def _appliquer_base(chemin, dossier_securite):
     from django.core.management import call_command
     restaurer_sauvegarde(chemin, dossier_securite=dossier_securite)
     call_command("migrate", interactive=False, verbosity=0)
+    ParametresEntreprise.vider_cache()
 
 
 def _renouveler_session(request):

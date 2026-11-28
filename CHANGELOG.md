@@ -1,6 +1,7 @@
 # Journal des versions
 
 ## 1.1.1 (build 3)
+- Sauvegardes : les copies de sécurité (état juste avant chaque import/restauration) sont désormais visibles et restaurables.
 - Restauration : correction de l'erreur « Bad Request (400) » affichée alors que les données étaient bien restaurées (la session était supprimée avec le reste de la base).
 - Restauration : bouton « Choisir la sauvegarde » (l'application lit elle-même le fichier, fini l'erreur 400 du téléversement WebView) ; le contrôle porte sur le contenu, plus sur l'extension (.bin accepté).
 - Paramètres : le champ TVA est retiré (la TVA se règle par document, 18 % par défaut). La page ne redemande plus la TVA à chaque enregistrement : « 18,00 » ne s'affichait pas dans un champ numérique.
