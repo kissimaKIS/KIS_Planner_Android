@@ -48,6 +48,7 @@ from .licence_utils import (
 )
 from kis_license_client import best_key_version
 from .licence_utils import PROFIL
+import urllib.parse
 import urllib.request
 import urllib.error # Ajouté
 import json
@@ -799,9 +800,13 @@ def vue_detail_facture(request, facture_id):
         _documents_visibles(request).select_related('client', 'technicien', 'rendez_vous', 'document_origine'),
         pk=facture_id,
     )
-    lien = ''
+    # Lien de téléchargement du PDF avec le numéro du client : dans l'application, ce téléchargement
+    # ouvre directement WhatsApp avec le PDF joint (voir MainActivity.telechargerEtPartager).
+    lien = reverse('telecharger_pdf', args=[facture.pk])
     if facture.client.numero_whatsapp:
-        lien = services.lien_whatsapp(facture.client.numero_whatsapp, services.message_document(facture, params))
+        lien += '?' + urllib.parse.urlencode({
+            'wa': facture.client.numero_whatsapp,
+            'txt': services.message_document(facture, params, pdf_joint=True)})
 
     context = {
         'facture': facture, 'params': params,
@@ -1016,17 +1021,6 @@ def vue_parametres(request):
             params.siret = request.POST.get('siret', '')
             params.devise = request.POST.get('devise', params.devise)
             params.symbole_devise = request.POST.get('symbole_devise', params.symbole_devise)
-            taux_str = request.POST.get('taux_tva', '').strip()
-
-            if not taux_str:
-                taux_str = '18.00'
-
-            try:
-                params.taux_tva = Decimal(
-                    taux_str.replace(',', '.')
-                )
-            except Exception:
-                params.taux_tva = Decimal('18.00')
             params.mentions_legales = request.POST.get('mentions_legales', '')
 
             # Montants et documents

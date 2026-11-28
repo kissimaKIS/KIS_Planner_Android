@@ -115,23 +115,6 @@
       </div>
     </div>
 
-    <div>
-      <label class="block text-xs font-semibold text-slate-400 mb-1.5">Taux de TVA par défaut (%)</label>
-      <div class="relative">
-        <input type="number"
-       name="taux_tva"
-       value="{{ params.taux_tva|default:'18.00' }}"
-       min="0"
-       max="100"
-       step="0.01"
-       required
-       class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm
-              focus:outline-none focus:ring-2 focus:ring-blue-500 pr-12">
-        <span class="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm">%</span>
-      </div>
-      <p class="text-[11px] text-slate-500 mt-1">Utilisé par défaut sur toutes les nouvelles factures</p>
-    </div>
-
     <div class="grid grid-cols-2 gap-4">
       <div>
         <label class="block text-xs font-semibold text-slate-400 mb-1.5">Décimales des montants</label>

@@ -71,6 +71,39 @@ class MainActivity : AppCompatActivity() {
         fileChooserCallback = null
     }
 
+    // --- Choix d'un contact du répertoire (formulaires client / technicien) ---
+    // ACTION_PICK sur les numéros : Android donne un accès temporaire à la ligne choisie, aucune
+    // permission « Contacts » n'est nécessaire, et l'application ne voit que le contact sélectionné.
+    private val contactLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode != RESULT_OK || uri == null) return@registerForActivityResult
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, null
+            )?.use { curseur ->
+                if (curseur.moveToFirst()) {
+                    val nom = curseur.getString(0).orEmpty()
+                    val numero = curseur.getString(1).orEmpty()
+                    // JSONObject.quote échappe correctement les guillemets et retours à la ligne.
+                    webView.evaluateJavascript(
+                        "window.kisContactChoisi && window.kisContactChoisi(" +
+                            JSONObject.quote(nom) + "," + JSONObject.quote(numero) + ")", null
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Lecture du contact impossible", e)
+            Toast.makeText(this, "Contact illisible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -241,13 +274,23 @@ class MainActivity : AppCompatActivity() {
                     fichierDestination
                 )
 
+                // Un PDF de facture téléchargé avec ?wa=<numéro> s'ouvre directement dans WhatsApp,
+                // fichier déjà joint et message prêt : un seul geste au lieu de deux messages.
+                val demande = Uri.parse(url)
+                val numeroWa = demande.getQueryParameter("wa")?.filter { it.isDigit() }.orEmpty()
+                val texteWa = demande.getQueryParameter("txt").orEmpty()
+                val estPdf = mimetype == "application/pdf" || nomFichier.endsWith(".pdf", ignoreCase = true)
+
                 runOnUiThread {
                     val intentPartage = Intent(Intent.ACTION_SEND).apply {
                         type = mimetype ?: "application/octet-stream"
                         putExtra(Intent.EXTRA_STREAM, uriPartage)
+                        if (texteWa.isNotEmpty()) putExtra(Intent.EXTRA_TEXT, texteWa)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    startActivity(Intent.createChooser(intentPartage, "Partager la sauvegarde"))
+                    if (estPdf && ouvrirDansWhatsApp(intentPartage, numeroWa)) return@runOnUiThread
+                    val titre = if (estPdf) "Partager le document" else "Partager la sauvegarde"
+                    startActivity(Intent.createChooser(intentPartage, titre))
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Erreur de téléchargement", e)
@@ -260,6 +303,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.start()
+    }
+
+    /**
+     * Ouvre WhatsApp (ou WhatsApp Business) avec le fichier joint. Avec un numéro, la conversation
+     * du client s'ouvre directement ; si cette option n'est pas reconnue, WhatsApp propose ses contacts.
+     * Retourne false si aucun des deux n'est installé (l'appelant affiche alors le sélecteur normal).
+     */
+    private fun ouvrirDansWhatsApp(intentPartage: Intent, numero: String): Boolean {
+        for (paquet in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            try {
+                val intent = Intent(intentPartage).setPackage(paquet)
+                if (numero.isNotEmpty()) intent.putExtra("jid", "$numero@s.whatsapp.net")
+                startActivity(intent)
+                return true
+            } catch (e: android.content.ActivityNotFoundException) {
+                // essayer l'autre application
+            }
+        }
+        return false
     }
 
     private fun extraireNomFichier(contentDisposition: String?, mimetype: String?): String {
@@ -397,6 +459,20 @@ class MainActivity : AppCompatActivity() {
                 .put("alarmesExactes", exactes)
                 .put("batterieLibre", batterieLibre)
                 .toString()
+        }
+
+        /** Ouvre le répertoire du téléphone ; le résultat revient par window.kisContactChoisi(nom, numero). */
+        @JavascriptInterface
+        fun choisirContact() {
+            runOnUiThread {
+                try {
+                    contactLauncher.launch(
+                        Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Répertoire indisponible", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         @JavascriptInterface

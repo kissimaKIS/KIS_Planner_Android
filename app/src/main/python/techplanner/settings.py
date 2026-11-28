@@ -49,8 +49,8 @@ DEBUG = config('DEBUG', default=False, cast=bool)
 # Le serveur n'est joignable que depuis l'appareil lui-même.
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='127.0.0.1,localhost').split(',')
 
-APP_VERSION = '1.1.0'   # version commerciale (affichée)
-APP_BUILD = 2           # numéro de build = versionCode Android (build.gradle)
+APP_VERSION = '1.1.1'   # version commerciale (affichée)
+APP_BUILD = 3           # numéro de build = versionCode Android (build.gradle)
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

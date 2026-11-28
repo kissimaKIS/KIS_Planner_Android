@@ -1,0 +1,29 @@
+{# Bouton « Choisir dans le répertoire » : visible seulement dans l'application Android (pont KisNative). #}
+<button type="button" id="btn-contact" hidden
+  class="w-full bg-slate-700 hover:bg-slate-600 text-white text-sm font-medium py-3 rounded-xl transition-all">
+  📇 Choisir dans le répertoire
+</button>
+<script>
+(function () {
+  var btn = document.getElementById('btn-contact');
+  if (!btn || !window.KisNative || !window.KisNative.choisirContact) return;
+  btn.hidden = false;
+  btn.addEventListener('click', function () { window.KisNative.choisirContact(); });
+  function normaliser(num) {
+    var n = String(num || '').replace(/[\s().\-]/g, '');
+    return n.indexOf('00') === 0 ? '+' + n.slice(2) : n;
+  }
+  function remplir(nom, valeur, ecraser) {
+    var champ = btn.form ? btn.form.elements[nom] : document.querySelector('[name="' + nom + '"]');
+    if (champ && (ecraser || !champ.value)) champ.value = valeur;
+  }
+  window.kisContactChoisi = function (nomComplet, numero) {
+    var parts = String(nomComplet || '').trim().split(/\s+/);
+    var prenom = parts.length > 1 ? parts[0] : '';
+    var nom = parts.length > 1 ? parts.slice(1).join(' ') : (parts[0] || '');
+    remplir('prenom', prenom, false);
+    remplir('nom', nom, false);
+    remplir('telephone', normaliser(numero), true);
+  };
+})();
+</script>
