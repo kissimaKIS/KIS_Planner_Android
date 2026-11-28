@@ -146,3 +146,30 @@ def message_document(facture, params, pdf_joint=False):
 
 def lien_whatsapp(numero, texte):
     return f"https://wa.me/{numero}?text={urllib.parse.quote(texte)}"
+
+
+MODELE_RAPPEL_PAR_DEFAUT = (
+    "Bonjour {client},\n\n"
+    "Je vous rappelle notre rendez-vous « {titre} » le {date} à {heure}{adresse}.\n"
+    "Merci de me prévenir en cas d'empêchement.\n\n"
+    "Cordialement,\n{technicien}"
+)
+
+
+def message_rappel_rdv(rdv, params):
+    """Message WhatsApp de rappel envoyé au CLIENT. Modèle personnalisable dans les paramètres ;
+    variables inconnues laissées telles quelles (jamais d'erreur à cause d'une faute de frappe)."""
+    debut = timezone.localtime(rdv.date_debut)
+    valeurs = {
+        "client": rdv.client.prenom or rdv.client.nom,
+        "titre": rdv.titre,
+        "date": debut.strftime("%d/%m/%Y"),
+        "heure": debut.strftime("%H:%M"),
+        "adresse": f" ({rdv.adresse_intervention})" if rdv.adresse_intervention else "",
+        "technicien": rdv.technicien.nom_complet if hasattr(rdv.technicien, "nom_complet") else str(rdv.technicien),
+        "entreprise": params.nom_entreprise,
+    }
+    texte = (params.modele_rappel_client or "").strip() or MODELE_RAPPEL_PAR_DEFAUT
+    for cle, val in valeurs.items():
+        texte = texte.replace("{" + cle + "}", val)
+    return texte

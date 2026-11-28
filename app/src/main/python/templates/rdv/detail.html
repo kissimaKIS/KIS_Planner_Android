@@ -69,6 +69,11 @@
           📞 {{ rdv.client.telephone }}
         </a>
       {% endif %}
+      {% if lien_rappel %}
+        <a href="{{ lien_rappel }}" class="inline-block mt-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300">
+          💬 Rappeler le RDV sur WhatsApp
+        </a>
+      {% endif %}
       {% if rdv.client.email %}
         <p class="text-xs text-slate-400 mt-0.5">✉️ {{ rdv.client.email }}</p>
       {% endif %}

@@ -241,10 +241,17 @@ def vue_detail_rdv(request, rdv_id):
         profil = get_profil_technicien(user)
         rdv = get_object_or_404(RendezVous, pk=rdv_id, technicien=profil)
 
+    lien_rappel = ''
+    if est_gerant(user) and rdv.client.numero_whatsapp and rdv.statut in RendezVous.STATUTS_ACTIFS:
+        lien_rappel = services.lien_whatsapp(
+            rdv.client.numero_whatsapp,
+            services.message_rappel_rdv(rdv, ParametresEntreprise.get_instance()))
+
     context = {
         'rdv': rdv,
         'est_gerant': est_gerant(user),
         'facture': rdv.facture_associee,
+        'lien_rappel': lien_rappel,
     }
     return render(request, 'rdv/detail.html', context)
 
@@ -368,6 +375,7 @@ def htmx_sauvegarder_rdv_temp(request):
 @login_required
 @gerant_required
 def vue_modifier_rdv(request, rdv_id):
+    conflit = None
 
     rdv = get_object_or_404(
         RendezVous,
@@ -411,7 +419,21 @@ def vue_modifier_rdv(request, rdv_id):
             if (ancien_technicien != rdv.technicien or changement_date):
                 rdv.statut = "reporte"
 
-            rdv.date_debut = nouvelle_date_debut_str
+            debut = agenda.lire_datetime(nouvelle_date_debut_str)
+            fin = agenda.lire_datetime(request.POST.get('date_fin'))
+            if debut:
+                rdv.date_debut = debut
+                rdv.date_fin = fin
+                # On ne contrôle que si le créneau ou le technicien change (un RDV déjà en
+                # chevauchement ne doit pas bloquer la simple correction d'une adresse).
+                if not request.POST.get('forcer') and (changement_date or ancien_technicien != rdv.technicien):
+                    pris = agenda.conflits(rdv.technicien, debut, fin, exclure_pk=rdv.pk)
+                    if pris:
+                        raise ConflitAgenda(" ; ".join(
+                            f"{r.titre} ({timezone.localtime(r.date_debut):%d/%m à %H:%M}, {r.client.nom_complet})"
+                            for r in pris))
+            else:
+                rdv.date_debut = nouvelle_date_debut_str
             rdv.save()
 
             messages.success(
@@ -424,6 +446,8 @@ def vue_modifier_rdv(request, rdv_id):
                 rdv_id=rdv.pk
             )
 
+        except ConflitAgenda as e:
+            conflit = str(e)
         except Exception as e:
 
             messages.error(
@@ -438,6 +462,7 @@ def vue_modifier_rdv(request, rdv_id):
     clients = Client.objects.all().order_by('nom')
 
     context = {
+        'conflit': conflit,
         'rdv': rdv,
         'techniciens': techniciens,
         'clients': clients,
@@ -1024,6 +1049,7 @@ def vue_parametres(request):
             params.devise = request.POST.get('devise', params.devise)
             params.symbole_devise = request.POST.get('symbole_devise', params.symbole_devise)
             params.mentions_legales = request.POST.get('mentions_legales', '')
+            params.modele_rappel_client = request.POST.get('modele_rappel_client', '').strip()
 
             # Montants et documents
             params.decimales = _entier_borne(request.POST.get('decimales'), params.decimales, 0, 4)

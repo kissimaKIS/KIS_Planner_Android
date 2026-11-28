@@ -105,3 +105,32 @@ def test_dashboard_indicateurs(gerant, base):
     r = gerant.get(reverse("dashboard"))
     assert r.status_code == 200
     assert r.context["a_encaisser_total"] == D("2500") and r.context["devis_en_attente"] == 1
+
+
+def test_modification_rdv_refusee_en_cas_de_conflit_puis_forcee(gerant, base):
+    rdv(base, demain_a(9), demain_a(10))
+    r2 = rdv(base, demain_a(14), demain_a(15))
+    r = gerant.post(reverse("modifier_rdv", args=[r2.pk]), donnees(base, demain_a(9, 30)))
+    assert r.status_code == 200 and "déjà un rendez-vous" in r.content.decode()
+    r2.refresh_from_db()
+    assert timezone.localtime(r2.date_debut).hour == 14          # rien n'a été enregistré
+    r = gerant.post(reverse("modifier_rdv", args=[r2.pk]), donnees(base, demain_a(9, 30), forcer="1"))
+    assert r.status_code == 302
+    r2.refresh_from_db()
+    assert timezone.localtime(r2.date_debut).hour == 9
+
+
+def test_modification_adresse_sans_changer_le_creneau_ne_bloque_pas(gerant, base):
+    rdv(base, demain_a(9), demain_a(10))
+    r2 = rdv(base, demain_a(9, 30), demain_a(10, 30))             # déjà en chevauchement (forcé avant)
+    d = donnees(base, demain_a(9, 30), champ(demain_a(10, 30)), adresse_intervention="Bamako")
+    r = gerant.post(reverse("modifier_rdv", args=[r2.pk]), d)
+    assert r.status_code == 302
+    r2.refresh_from_db()
+    assert r2.adresse_intervention == "Bamako"
+
+
+def test_modification_rdv_sans_conflit(gerant, base):
+    r1 = rdv(base, demain_a(9), demain_a(10))
+    r = gerant.post(reverse("modifier_rdv", args=[r1.pk]), donnees(base, demain_a(16)))
+    assert r.status_code == 302

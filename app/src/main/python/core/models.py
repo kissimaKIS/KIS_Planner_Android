@@ -48,6 +48,9 @@ class ParametresEntreprise(models.Model):
     email = models.EmailField(verbose_name="Email", blank=True)
     site_web = models.URLField(verbose_name="Site web", blank=True)
     siret = models.CharField(max_length=30, verbose_name="NIF / RCCM / N° d'enregistrement", blank=True)
+    modele_rappel_client = models.TextField(
+        blank=True, verbose_name="Modèle du message de rappel client",
+        help_text="Variables : {client} {titre} {date} {heure} {adresse} {technicien} {entreprise}")
     logo = models.ImageField(upload_to='logos/', verbose_name="Logo", null=True, blank=True)
     # Copie du logo DANS la base : le fichier image n'est pas dans une sauvegarde SQLite ;
     # sans cette copie, restaurer après une réinstallation perdait le logo.

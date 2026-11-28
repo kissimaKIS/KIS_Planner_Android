@@ -132,6 +132,14 @@
     </label>
   </div>
 
+  <!-- Message de rappel au client -->
+  <div class="glass-card rounded-2xl p-5 space-y-3">
+    <h2 class="text-sm font-bold text-white">💬 Message de rappel envoyé au client (WhatsApp)</h2>
+    <textarea name="modele_rappel_client" rows="5" placeholder="Laisser vide pour le message par défaut"
+      class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500">{{ params.modele_rappel_client }}</textarea>
+    <p class="text-[11px] text-slate-500">Variables : {client} {titre} {date} {heure} {adresse} {technicien} {entreprise}. Le bouton apparaît sur la fiche du rendez-vous.</p>
+  </div>
+
   <!-- Rappels -->
   <div class="glass-card rounded-2xl p-5 space-y-4">
     <h2 class="text-sm font-bold text-white flex items-center gap-2">
