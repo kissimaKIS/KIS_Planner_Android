@@ -31,3 +31,4 @@ kis_subscription/
 
 secret.key
 tmp/
+release/
