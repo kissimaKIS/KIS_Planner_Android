@@ -1583,3 +1583,75 @@ def htmx_verifier_activation(request):
             f'❌ Erreur réseau : {str(e)}</div>'
             f'<button onclick="window.location.reload()" class="w-full bg-slate-700 text-white py-3 rounded-xl text-xs font-bold mt-2">Réessayer</button>'
         )
+
+# ─────────────────────────────────────────────
+# CODE PIN (verrouillage optionnel)
+# ─────────────────────────────────────────────
+
+MAX_ESSAIS_PIN = 5
+PAUSE_PIN_S = 30
+
+
+def _pin_valide(texte):
+    return bool(re.fullmatch(r"\d{4,8}", texte or ""))
+
+
+def vue_verrou(request):
+    """Écran de saisie du code PIN (hors verrou lui-même)."""
+    from django.contrib.auth.hashers import check_password
+    import time
+    params = ParametresEntreprise.get_instance()
+    suite = request.GET.get("next") or request.POST.get("next") or "/"
+    if not suite.startswith("/") or suite.startswith("//") or suite.startswith("/verrou/"):
+        suite = "/"
+    erreur = ""
+    if not params.code_pin_hash:
+        return redirect(suite)
+    if request.method == "POST":
+        bloque_jusqua = request.session.get("pin_bloque_jusqua", 0)
+        if time.time() < bloque_jusqua:
+            erreur = f"Trop d'essais. Réessayez dans {int(bloque_jusqua - time.time()) + 1} s."
+        elif check_password(request.POST.get("pin", ""), params.code_pin_hash):
+            request.session["pin_derniere_activite"] = time.time()
+            request.session["pin_essais"] = 0
+            return redirect(suite)
+        else:
+            essais = request.session.get("pin_essais", 0) + 1
+            request.session["pin_essais"] = essais
+            erreur = "Code incorrect."
+            if essais >= MAX_ESSAIS_PIN:
+                request.session["pin_bloque_jusqua"] = time.time() + PAUSE_PIN_S
+                request.session["pin_essais"] = 0
+                erreur = f"Trop d'essais. Réessayez dans {PAUSE_PIN_S} s."
+    return render(request, "auth/verrou.html", {"erreur": erreur, "suite": suite})
+
+
+@login_required
+@gerant_required
+def vue_code_pin(request):
+    """Définir, changer ou retirer le code PIN."""
+    from django.contrib.auth.hashers import check_password, make_password
+    import time
+    params = ParametresEntreprise.get_instance()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if params.code_pin_hash and not check_password(request.POST.get("actuel", ""), params.code_pin_hash):
+            messages.error(request, "❌ Code actuel incorrect.")
+        elif action == "retirer":
+            params.code_pin_hash = ""
+            params.save()
+            messages.success(request, "🔓 Verrouillage désactivé.")
+            return redirect("parametres")
+        else:
+            nouveau = request.POST.get("nouveau", "")
+            if not _pin_valide(nouveau):
+                messages.error(request, "❌ Le code doit contenir 4 à 8 chiffres.")
+            elif nouveau != request.POST.get("confirmation", ""):
+                messages.error(request, "❌ Les deux codes ne sont pas identiques.")
+            else:
+                params.code_pin_hash = make_password(nouveau)
+                params.save()
+                request.session["pin_derniere_activite"] = time.time()
+                messages.success(request, "🔒 Code PIN enregistré. Notez-le : il ne peut pas être récupéré.")
+                return redirect("parametres")
+    return render(request, "parametres/code_pin.html", {"pin_actif": bool(params.code_pin_hash), "est_gerant": True})

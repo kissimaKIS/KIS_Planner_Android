@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Verrouillé{% endblock %}
+{# L'utilisateur est toujours « connecté » (connexion automatique) : base.html affiche alors `content`, pas `login_content`. #}
+{% block content %}{% include "partials/verrou_contenu.html" %}{% endblock %}
+{% block login_content %}{% include "partials/verrou_contenu.html" %}{% endblock %}

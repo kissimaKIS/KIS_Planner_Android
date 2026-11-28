@@ -48,6 +48,8 @@ urlpatterns = [
 
     # ── Paramètres ────────────────────────────
     path('parametres/', views.vue_parametres, name='parametres'),
+    path('parametres/code-pin/', views.vue_code_pin, name='code_pin'),
+    path('verrou/', views.vue_verrou, name='verrou'),
 
     # ── Utilisateurs ──────────────────────────
     path('utilisateurs/', views.vue_liste_utilisateurs, name='liste_utilisateurs'),

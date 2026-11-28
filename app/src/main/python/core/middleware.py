@@ -2,7 +2,9 @@ import hmac
 import os
 
 from django.contrib.auth import get_user_model, login
-from django.http import HttpResponseForbidden, HttpResponseRedirect
+import time
+
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseRedirect
 from django.shortcuts import redirect
 from django.urls import reverse
 from .licence_utils import check_license
@@ -83,4 +85,34 @@ class AutoLoginMiddleware:
             if user is not None:
                 login(request, user)
                 request.user = user
+        return self.get_response(request)
+
+
+DELAI_VERROU_S = 300          # reverrouillage après 5 min sans activité
+CHEMINS_LIBRES_VERROU = ("/verrou/", "/static/", "/media/", "/__bootstrap/")
+
+
+class VerrouPinMiddleware:
+    """Code PIN optionnel (Paramètres). Protège les données d'un téléphone prêté ou perdu : sans PIN
+    saisi (ou après 5 minutes d'inactivité), toutes les pages renvoient vers l'écran du code."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from .models import ParametresEntreprise
+        if not ParametresEntreprise.valeurs_courantes().get("code_pin_hash"):
+            return self.get_response(request)
+        if request.path.startswith(CHEMINS_LIBRES_VERROU):
+            return self.get_response(request)
+
+        maintenant = time.time()
+        derniere = request.session.get("pin_derniere_activite")
+        if derniere is None or maintenant - derniere > DELAI_VERROU_S:
+            if request.headers.get("HX-Request"):
+                reponse = HttpResponse(status=204)
+                reponse["HX-Redirect"] = "/verrou/"
+                return reponse
+            return redirect(f"/verrou/?next={request.get_full_path()}")
+        request.session["pin_derniere_activite"] = maintenant
         return self.get_response(request)

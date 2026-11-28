@@ -1,6 +1,7 @@
 # Journal des versions
 
 ## 1.1.1 (build 3)
+- Sécurité : code PIN optionnel (Paramètres > Code PIN), demandé à l'ouverture et après 5 min d'inactivité, 5 essais puis pause de 30 s.
 - RDV : la modification d'un rendez-vous vérifie aussi les conflits d'horaire (case « Enregistrer quand même »).
 - RDV : bouton « Rappeler le RDV sur WhatsApp » vers le client, message modifiable dans Paramètres.
 - À propos : le type de licence affiche « Commerciale » (ou « Permanente ») sans la durée de la clé, qui contredisait les jours restants.

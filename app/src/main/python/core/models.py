@@ -16,7 +16,7 @@ from django.core.exceptions import ValidationError
 from .formats import arrondir
 
 _CACHE_PARAMS = {"t": 0.0, "valeurs": None}
-_DEFAUTS_PARAMS = {"decimales": 0, "validite_devis_jours": 30, "livraisons_actives": True}
+_DEFAUTS_PARAMS = {"decimales": 0, "validite_devis_jours": 30, "livraisons_actives": True, "code_pin_hash": ""}
 
 
 def _en_date(valeur):
@@ -51,6 +51,8 @@ class ParametresEntreprise(models.Model):
     modele_rappel_client = models.TextField(
         blank=True, verbose_name="Modèle du message de rappel client",
         help_text="Variables : {client} {titre} {date} {heure} {adresse} {technicien} {entreprise}")
+    code_pin_hash = models.CharField(max_length=200, blank=True, editable=False,
+                                     verbose_name="Code PIN (empreinte)")
     logo = models.ImageField(upload_to='logos/', verbose_name="Logo", null=True, blank=True)
     # Copie du logo DANS la base : le fichier image n'est pas dans une sauvegarde SQLite ;
     # sans cette copie, restaurer après une réinstallation perdait le logo.
