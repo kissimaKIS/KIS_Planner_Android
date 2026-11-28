@@ -39,3 +39,16 @@ def test_retrait_du_logo_vide_la_copie(params):
     params.logo = None
     params.save()
     assert ParametresEntreprise.objects.get(pk=1).logo_donnees in (None, b"")
+
+
+def test_changement_de_logo_par_televersement(params, gerant):
+    """Régression : le téléversement d'un nouveau logo plantait (« I/O operation on closed file »)."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.urls import reverse
+    nouveau = SimpleUploadedFile("nouveau.png", PNG + b"2", content_type="image/png")
+    r = gerant.post(reverse("parametres"), {"nom_entreprise": "KIS", "devise": "XOF", "symbole_devise": "F",
+                                            "decimales": 0, "validite_devis_jours": 30, "logo": nouveau})
+    assert r.status_code in (200, 302)
+    p = ParametresEntreprise.objects.get(pk=1)
+    assert open(p.logo.path, "rb").read() == PNG + b"2"
+    assert bytes(p.logo_donnees) == PNG + b"2"

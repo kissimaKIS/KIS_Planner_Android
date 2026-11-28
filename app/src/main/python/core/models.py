@@ -110,14 +110,18 @@ class ParametresEntreprise(models.Model):
         self.vider_cache()
 
     def _memoriser_logo(self):
-        """Copie le fichier du logo dans la base (voir logo_donnees)."""
+        """Copie le fichier du logo dans la base (voir logo_donnees).
+        Ne ferme jamais un fichier qui vient d'être téléversé : Django doit encore l'enregistrer."""
         try:
             if self.logo:
-                self.logo.open("rb")
-                try:
-                    self.logo_donnees = self.logo.read()
-                finally:
-                    self.logo.close()
+                if not self.logo._committed:           # nouveau fichier téléversé
+                    f = self.logo.file
+                    f.seek(0)
+                    self.logo_donnees = f.read()
+                    f.seek(0)
+                else:                                   # fichier déjà enregistré sur le disque
+                    with self.logo.storage.open(self.logo.name, "rb") as f:
+                        self.logo_donnees = f.read()
             elif self.logo_donnees:
                 self.logo_donnees = None
         except (OSError, ValueError):
