@@ -49,12 +49,38 @@
 <!-- IMPORTATION (NOUVEAU TÉLÉPHONE) -->
 <div class="glass-card rounded-2xl p-5 mb-8 border border-emerald-500/20">
     <h2 class="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-3">Récupérer mes données</h2>
-    <p class="text-xs text-slate-400 mb-4">Sélectionnez un fichier `.sqlite3` précédemment exporté pour restaurer votre compte.</p>
+    <p class="text-xs text-slate-400 mb-4">Sélectionnez la sauvegarde précédemment exportée pour restaurer votre compte. Le nom ou l'extension du fichier n'a pas d'importance (WhatsApp ou Bluetooth peuvent les changer) : c'est son contenu qui est vérifié.</p>
+
+    <!-- Dans l'application Android : l'application lit elle-même le fichier (plus fiable que le formulaire ci-dessous) -->
+    <form id="form-import-local" method="post" action="{% url 'importer_sauvegarde_locale' %}" hidden>
+        {% csrf_token %}
+        <input type="hidden" name="nom" id="nom-import-local">
+    </form>
+    <button type="button" id="btn-import-local" hidden
+        class="w-full mb-4 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-3 rounded-xl">
+        📂 Choisir la sauvegarde
+    </button>
+    <script>
+    (function () {
+      var btn = document.getElementById('btn-import-local');
+      if (!btn || !window.KisNative || !window.KisNative.choisirSauvegarde) return;
+      btn.hidden = false;
+      btn.addEventListener('click', function () {
+        if (confirm('Attention : cela écrasera TOUTES vos données actuelles (clients, factures, RDV). Continuer ?')) {
+          window.KisNative.choisirSauvegarde();
+        }
+      });
+      window.kisSauvegardeChoisie = function (nom) {
+        document.getElementById('nom-import-local').value = nom;
+        document.getElementById('form-import-local').submit();
+      };
+    })();
+    </script>
 
     <form method="post" action="{% url 'importer_sauvegarde' %}" enctype="multipart/form-data" class="flex flex-col gap-3"
           onsubmit="return confirm('Attention : cela écrasera TOUTES vos données actuelles (clients, factures, RDV). Continuer ?');">
         {% csrf_token %}
-        <input type="file" name="fichier_db" accept=".sqlite3" required
+        <input type="file" name="fichier_db" required
             class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white text-xs
                    file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0
                    file:text-[10px] file:font-bold file:bg-emerald-600 file:text-white">

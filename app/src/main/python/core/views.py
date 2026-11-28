@@ -15,7 +15,9 @@ from django.views.decorators.http import require_POST, require_http_methods
 from django.db import transaction
 from django.db.models import Q, Sum, Count
 from django.db.models.functions import Coalesce
-from django.core.exceptions import ValidationError
+from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.http.multipartparser import MultiPartParserError
+import re
 from decimal import Decimal, InvalidOperation
 from itertools import zip_longest
 from datetime import date, datetime, timedelta
@@ -1348,35 +1350,74 @@ def vue_telecharger_sauvegarde(request):
 @login_required
 @gerant_required
 def vue_importer_sauvegarde_fichier(request):
-    """Reçoit un fichier SQLite, le contrôle, puis remplace les données actuelles."""
-    if request.method == 'POST' and request.FILES.get('fichier_db'):
-        fichier = request.FILES['fichier_db']
+    """Reçoit un fichier SQLite, le contrôle, puis remplace les données actuelles.
 
-        if not fichier.name.lower().endswith('.sqlite3'):
-            messages.error(request, "Format de fichier invalide. Utilisez un fichier .sqlite3")
-            return redirect('sauvegardes')
+    Le contrôle porte sur le CONTENU (en-tête « SQLite format 3 » + intégrité), pas sur l'extension :
+    un fichier renommé par WhatsApp, Bluetooth ou un gestionnaire de fichiers (.bin, sans extension...)
+    est accepté s'il est une vraie base."""
+    if request.method != 'POST':
+        return redirect('sauvegardes')
+    try:
+        fichier = request.FILES.get('fichier_db')
+    except (MultiPartParserError, SuspiciousOperation):
+        messages.error(request, "❌ Le fichier n'a pas été reçu en entier. Réessayez avec le bouton "
+                                "« Choisir la sauvegarde » (envoi direct depuis l'application).")
+        return redirect('sauvegardes')
+    if not fichier:
+        messages.error(request, "❌ Aucun fichier reçu.")
+        return redirect('sauvegardes')
 
-        tmp_dir = Path(settings.DATA_DIR) / "tmp"
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        tmp = tmp_dir / f"import_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sqlite3"
+    tmp_dir = Path(settings.DATA_DIR) / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = tmp_dir / f"import_{datetime.now().strftime('%Y%m%d_%H%M%S')}.sqlite3"
+    try:
+        with open(tmp, 'wb') as dest:
+            for chunk in fichier.chunks():
+                dest.write(chunk)
+        return _importer_depuis(request, tmp)
+    finally:
         try:
-            with open(tmp, 'wb') as dest:
-                for chunk in fichier.chunks():
-                    dest.write(chunk)
-            _appliquer_base(tmp, "securite_avant_import")
-            messages.success(request, "✅ Données importées. L'état précédent a été conservé par sécurité.")
-            return redirect('dashboard')
-        except SauvegardeInvalide as e:
-            messages.error(request, f"❌ Import refusé : {e}")
-        except Exception as e:
-            messages.error(request, f"❌ Erreur lors de l'import : {str(e)}")
-        finally:
-            try:
-                tmp.unlink()
-            except OSError:
-                pass
+            tmp.unlink()
+        except OSError:
+            pass
 
+
+def _importer_depuis(request, chemin):
+    try:
+        _appliquer_base(chemin, "securite_avant_import")
+        messages.success(request, "✅ Données importées. L'état précédent a été conservé par sécurité.")
+        return redirect('dashboard')
+    except SauvegardeInvalide as e:
+        messages.error(request, f"❌ Import refusé : {e}")
+    except Exception as e:
+        messages.error(request, f"❌ Erreur lors de l'import : {str(e)}")
     return redirect('sauvegardes')
+
+
+_NOM_IMPORT = re.compile(r"^import_android_\d{8}_\d{6}\.sqlite3$")
+
+
+@login_required
+@gerant_required
+@require_POST
+def vue_importer_sauvegarde_locale(request):
+    """Importe un fichier que l'application Android a lui-même copié dans le dossier tmp
+    (sélecteur natif) : évite le téléversement par la WebView, qui échoue sur certains fichiers."""
+    nom = request.POST.get('nom', '')
+    if not _NOM_IMPORT.match(nom):
+        messages.error(request, "❌ Fichier d'import invalide.")
+        return redirect('sauvegardes')
+    chemin = Path(settings.DATA_DIR) / "tmp" / nom
+    if not chemin.is_file():
+        messages.error(request, "❌ Fichier introuvable : choisissez-le à nouveau.")
+        return redirect('sauvegardes')
+    try:
+        return _importer_depuis(request, chemin)
+    finally:
+        try:
+            chemin.unlink()
+        except OSError:
+            pass
 
 
 @login_required

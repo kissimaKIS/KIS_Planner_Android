@@ -68,5 +68,6 @@ urlpatterns = [
     path('parametres/sauvegardes/restaurer/', views.vue_restaurer_sauvegarde, name='restaurer_sauvegarde'),
     path('parametres/sauvegardes/telecharger/', views.vue_telecharger_sauvegarde, name='telecharger_sauvegarde'),
     path('parametres/sauvegardes/importer/', views.vue_importer_sauvegarde_fichier, name='importer_sauvegarde'),
+    path('parametres/sauvegardes/importer-local/', views.vue_importer_sauvegarde_locale, name='importer_sauvegarde_locale'),
     path('parametres/sauvegardes/supprimer/', views.htmx_supprimer_sauvegarde, name='htmx_supprimer_sauvegarde'),
 ]

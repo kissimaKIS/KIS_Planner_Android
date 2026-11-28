@@ -1,6 +1,7 @@
 # Journal des versions
 
 ## 1.1.1 (build 3)
+- Restauration : bouton « Choisir la sauvegarde » (l'application lit elle-même le fichier, fini l'erreur 400 du téléversement WebView) ; le contrôle porte sur le contenu, plus sur l'extension (.bin accepté).
 - Paramètres : le champ TVA est retiré (la TVA se règle par document, 18 % par défaut). La page ne redemande plus la TVA à chaque enregistrement : « 18,00 » ne s'affichait pas dans un champ numérique.
 - Facture : un seul bouton « Envoyer le PDF sur WhatsApp » ouvre WhatsApp avec le PDF déjà joint (plus de second message texte).
 - Clients et techniciens : bouton « Choisir dans le répertoire » (nom et numéro repris du contact, sans permission Contacts).

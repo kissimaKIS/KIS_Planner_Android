@@ -104,6 +104,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // --- Restauration : l'application copie elle-même le fichier choisi dans son dossier tmp, puis le
+    // serveur local l'importe. La WebView n'a plus à téléverser le fichier (échecs « 400 » constatés
+    // avec des fichiers reçus par WhatsApp/Bluetooth). Le contrôle du contenu reste fait par le serveur.
+    private val sauvegardeLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data
+        if (result.resultCode != RESULT_OK || uri == null) return@registerForActivityResult
+        Toast.makeText(this, "Lecture de la sauvegarde…", Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val dossier = File(filesDir, "tmp")
+                dossier.mkdirs()
+                val nom = "import_android_" +
+                    java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) +
+                    ".sqlite3"
+                val flux = contentResolver.openInputStream(uri)
+                    ?: throw java.io.IOException("Fichier illisible")
+                flux.use { entree -> FileOutputStream(File(dossier, nom)).use { sortie -> entree.copyTo(sortie) } }
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "window.kisSauvegardeChoisie && window.kisSauvegardeChoisie(" + JSONObject.quote(nom) + ")", null
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Copie de la sauvegarde impossible", e)
+                runOnUiThread {
+                    Toast.makeText(this, "Impossible de lire ce fichier : ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -459,6 +492,26 @@ class MainActivity : AppCompatActivity() {
                 .put("alarmesExactes", exactes)
                 .put("batterieLibre", batterieLibre)
                 .toString()
+        }
+
+        /** Ouvre le sélecteur de fichiers ; la sauvegarde choisie est copiée puis importée par le serveur. */
+        @JavascriptInterface
+        fun choisirSauvegarde() {
+            runOnUiThread {
+                try {
+                    sauvegardeLauncher.launch(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "*/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                            },
+                            "Choisir la sauvegarde"
+                        )
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Sélecteur de fichiers indisponible", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         /** Ouvre le répertoire du téléphone ; le résultat revient par window.kisContactChoisi(nom, numero). */
