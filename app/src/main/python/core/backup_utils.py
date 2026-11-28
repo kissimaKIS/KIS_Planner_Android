@@ -88,6 +88,11 @@ def valider_fichier_sqlite(chemin):
 def creer_sauvegarde(dossier="manuel"):
     if dossier not in DOSSIERS:
         raise ValueError(f"Dossier de sauvegarde inconnu : {dossier}")
+    try:
+        from core.models import ParametresEntreprise
+        ParametresEntreprise.synchroniser_logo()
+    except Exception:
+        pass  # la sauvegarde ne doit jamais échouer à cause du logo
     dest_dir = _racine() / dossier
     dest_dir.mkdir(parents=True, exist_ok=True)
     fichier = dest_dir / f"kis_planner_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.sqlite3"

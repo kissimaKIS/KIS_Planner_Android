@@ -1215,6 +1215,7 @@ def _appliquer_base(chemin, dossier_securite):
     restaurer_sauvegarde(chemin, dossier_securite=dossier_securite)
     call_command("migrate", interactive=False, verbosity=0)
     ParametresEntreprise.vider_cache()
+    ParametresEntreprise.reparer_logo()
 
 
 def _renouveler_session(request):

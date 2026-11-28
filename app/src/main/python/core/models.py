@@ -49,6 +49,9 @@ class ParametresEntreprise(models.Model):
     site_web = models.URLField(verbose_name="Site web", blank=True)
     siret = models.CharField(max_length=30, verbose_name="NIF / RCCM / N° d'enregistrement", blank=True)
     logo = models.ImageField(upload_to='logos/', verbose_name="Logo", null=True, blank=True)
+    # Copie du logo DANS la base : le fichier image n'est pas dans une sauvegarde SQLite ;
+    # sans cette copie, restaurer après une réinstallation perdait le logo.
+    logo_donnees = models.BinaryField(null=True, blank=True, editable=False)
 
     # Paramètres financiers
     devise = models.CharField(
@@ -102,8 +105,45 @@ class ParametresEntreprise(models.Model):
     def save(self, *args, **kwargs):
         # Forcer le Singleton : on ne garde qu'un seul enregistrement
         self.pk = 1
+        self._memoriser_logo()
         super().save(*args, **kwargs)
         self.vider_cache()
+
+    def _memoriser_logo(self):
+        """Copie le fichier du logo dans la base (voir logo_donnees)."""
+        try:
+            if self.logo:
+                self.logo.open("rb")
+                try:
+                    self.logo_donnees = self.logo.read()
+                finally:
+                    self.logo.close()
+            elif self.logo_donnees:
+                self.logo_donnees = None
+        except (OSError, ValueError):
+            pass  # fichier absent : on garde la copie déjà en base
+
+    @classmethod
+    def synchroniser_logo(cls):
+        """À appeler avant une sauvegarde : met la copie du logo à jour dans la base."""
+        p = cls.objects.filter(pk=1).first()
+        if p and p.logo:
+            p.save()
+
+    @classmethod
+    def reparer_logo(cls):
+        """À appeler après une restauration : recrée le fichier du logo s'il manque."""
+        from django.core.files.base import ContentFile
+        p = cls.objects.filter(pk=1).first()
+        if not (p and p.logo and p.logo_donnees):
+            return False
+        try:
+            if p.logo.storage.exists(p.logo.name):
+                return False
+            p.logo.storage.save(p.logo.name, ContentFile(bytes(p.logo_donnees)))
+            return True
+        except OSError:
+            return False
 
     @classmethod
     def valeurs_courantes(cls):
