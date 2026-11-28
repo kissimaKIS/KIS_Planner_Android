@@ -12,6 +12,7 @@ urlpatterns = [
     path('deconnexion/', views.vue_deconnexion, name='deconnexion'),
     path('activation/', views.vue_activation, name='activation'),
     path('htmx/verifier-activation/', views.htmx_verifier_activation, name='htmx_verifier_activation'),
+    path('licence/renouveler/', views.renouveler_licence, name='renouveler_licence'),
 
     # ── Dashboard ─────────────────────────────
     path('dashboard/', views.vue_dashboard, name='dashboard'),

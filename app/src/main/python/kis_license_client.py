@@ -29,7 +29,7 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib import error, request
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 DEFAULT_API_URL = "https://kissima.pythonanywhere.com/api/v1/activate/"
 API_URL = os.getenv("KIS_LICENSE_API_URL", DEFAULT_API_URL)
@@ -376,6 +376,108 @@ def request_activation(profile: Profile, nom, telephone, email=None, edition=Non
                        key_version: int = 2, url: str | None = None, code_client: str | None = None) -> dict:
     """Demande (ou renouvelle, ou change) la licence auprès du portail ; retourne sa réponse normalisée."""
     return post(build_payload(profile, nom, telephone, email, edition, machine, key_version, code_client), url=url)
+
+
+# ------------------------------------------------- renouvellement sans ressaisie, rappel d'échéance
+# Le client renouvelle en dehors de l'application (il te contacte, il paie, tu enregistres le paiement sur le
+# portail). L'application, elle, ne connaît la nouvelle échéance qu'en redemandant sa clé : un bouton
+# « Renouveler ma licence » le fait en un clic, sans redemander le nom ni le téléphone. Ces deux informations
+# sont donc mémorisées à la première activation (save_identity) et relues ensuite (load_identity).
+REMINDER_DAYS = 15      # le rappel apparaît à chaque ouverture pendant les 15 derniers jours
+
+
+def save_identity(path, nom, telephone, email=None) -> None:
+    """Mémorise l'identité du client (nom, téléphone, courriel) pour les renouvellements suivants."""
+    data = {"nom": str(nom or "").strip(), "telephone": str(telephone or "").strip()}
+    if str(email or "").strip():
+        data["email"] = str(email).strip()
+    if data["nom"] and data["telephone"]:
+        write_json(path, data)
+
+
+def load_identity(path):
+    """{"nom", "telephone", "email"?} mémorisés, ou None s'il manque le nom ou le téléphone."""
+    data = read_json(path)
+    if isinstance(data, dict) and str(data.get("nom") or "").strip() and str(data.get("telephone") or "").strip():
+        return data
+    return None
+
+
+def _iso_date(valeur):
+    if valeur is None or valeur == "":
+        return None
+    if isinstance(valeur, datetime):
+        return valeur.date().isoformat()
+    if isinstance(valeur, date):
+        return valeur.isoformat()
+    return str(valeur)[:10]
+
+
+def _date_fr(iso):
+    return datetime.strptime(iso, "%Y-%m-%d").strftime("%d/%m/%Y")
+
+
+def reminder_message(days_left, window: int = REMINDER_DAYS) -> str:
+    """Texte du rappel d'échéance, ou « » s'il n'y a rien à dire (échéance lointaine, licence permanente)."""
+    if days_left is None or days_left > window:
+        return ""
+    if days_left < 0:
+        return "Votre licence a expiré. Renouvelez-la pour continuer."
+    if days_left == 0:
+        return "Votre licence expire aujourd'hui."
+    if days_left == 1:
+        return "Votre licence expire demain."
+    return f"Votre licence expire dans {days_left} jours."
+
+
+def renew(profile: Profile, identity, install, current_expires=None, key_version: int | None = None,
+          edition: str | None = None, machine: str | None = None, url: str | None = None,
+          code_client: str | None = None) -> dict:
+    """Redemande la clé au portail avec l'identité mémorisée, sans rien saisir.
+
+    `install(cle) -> bool` : l'application enregistre la clé reçue (sa propre fonction d'enregistrement).
+    `current_expires` : échéance actuelle (date, datetime ou AAAA-MM-JJ). Une clé qui n'est pas plus lointaine
+    n'est JAMAIS installée : pas de recul, et pas d'écriture inutile.
+
+    Retourne toujours {"status", "message", "expires"?} ; status : renewed, unchanged, pending, offline,
+    identity_missing, conflict, update_required ou error. Ne lève jamais.
+    """
+    if not identity or not str(identity.get("nom") or "").strip() or not str(identity.get("telephone") or "").strip():
+        return {"status": "identity_missing", "message": "Nom et téléphone nécessaires pour contacter le serveur de licences."}
+    machine = machine or machine_id()
+    reponse = request_activation(
+        profile, identity["nom"], identity["telephone"], identity.get("email"), edition, machine,
+        key_version if key_version is not None else best_key_version(profile), url=url, code_client=code_client)
+    statut = reponse.get("status")
+    actuelle = _iso_date(current_expires)
+
+    if statut == "success":
+        cle = reponse.get("licence")
+        if not cle:
+            return {"status": "error", "message": "Le serveur n'a pas fourni la clé de licence : contactez KIS Solutions."}
+        try:
+            info = parse_key(cle, profile, machine)
+        except KeyInvalid as exc:
+            return {"status": "error", "message": str(exc)}
+        nouvelle = info["expires"]
+        if actuelle and nouvelle and nouvelle <= actuelle:
+            return {"status": "unchanged", "expires": actuelle,
+                    "message": f"Aucun renouvellement enregistré pour le moment : votre licence est valable jusqu'au "
+                               f"{_date_fr(actuelle)}. Si vous avez déjà payé, contactez KIS Solutions."}
+        if not install(cle):
+            return {"status": "error", "message": "La nouvelle clé n'a pas pu être enregistrée sur cet appareil."}
+        return {"status": "renewed", "expires": nouvelle,
+                "message": f"Licence prolongée jusqu'au {_date_fr(nouvelle)}." if nouvelle else "Licence mise à jour."}
+    if statut in ("pending", "edition_pending"):
+        return {"status": "pending", "expires": actuelle,
+                "message": "Aucun renouvellement confirmé pour le moment. Votre licence actuelle reste valable ; "
+                           "contactez KIS Solutions une fois le paiement effectué."}
+    if reponse.get("offline"):
+        return {"status": "offline", "expires": actuelle,
+                "message": "Pas de connexion internet : réessayez quand vous êtes en ligne. Votre licence actuelle reste valable."}
+    if statut in ("conflict", "update_required"):
+        return {"status": statut, "message": reponse.get("message") or "Demande refusée par le serveur de licences."}
+    return {"status": "error", "message": reponse.get("message") or "Réponse inattendue du serveur de licences."}
 
 
 # ------------------------------------------------------------------------ tâche de fond

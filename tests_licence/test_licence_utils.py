@@ -85,3 +85,121 @@ def test_cle_v4_permanente_ou_longue_duree_info(lic, monkeypatch):
     import kis_license_client as kc
     monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
     assert lic.save_license(CLE_V4) and lic.get_license_info()["expire"] == "2099-12-01"
+
+
+# ---------------------------------------------------------------- renouvellement sans ressaisie + rappel
+# Clés de test signées avec la clé de test (graine 0..31), pour la machine « abc ».
+CLE_COURTE = "KIS-V4-SUB-0-S1-30-20990601-EDOORKZKJZ5GTMHKWAY7RTEUFXQBPHS6SA26L7RMTU6CQKUL7WA3DCY37XQJ7OE47NTXVIVOQYB6RM66K7LITQPWRYKGQJTKM5WIKBI"
+CLE_PERM = "KIS-V4-PER-0-S1-99999-20991231-EYT4QCEM36I3EQAEVF3OHFFNKFZZQBQXVCAZGS22INZTII4YMUFUYAA2KLSEYP7FXQUYMSWRWEBDLCIQ4G7IAEWHSRZ2AWQWVQ7BSCQ"
+
+
+@pytest.fixture
+def portail(lic, monkeypatch):
+    """Portail simulé : portail.repond(...) fixe la réponse ; les demandes reçues sont dans portail.appels."""
+    import kis_license_client as kc
+    monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
+
+    class Portail:
+        appels = []
+        reponse = {"status": "pending"}
+
+        def repond(self, **r):
+            self.reponse = r
+
+    p = Portail()
+    p.appels = []
+
+    def faux_post(payload, url=None, timeout=15):
+        p.appels.append(payload)
+        return p.reponse
+    monkeypatch.setattr(kc, "post", faux_post)
+    p.lic = lic
+    return p
+
+
+def _expiry(lic):
+    return json.loads(lic.get_license_file().read_text())["expiry"]
+
+
+def test_renouvellement_remplace_la_licence_par_la_cle_plus_lointaine(portail):
+    lic = portail.lic
+    assert lic.save_license(CLE_COURTE) and _expiry(lic) == "2099-06-01"
+    lic.memoriser_identite("Moussa Traoré", "70000000")
+    portail.repond(status="success", licence=CLE_V4)
+    r = lic.renouveler()
+    assert (r["status"], r["expires"]) == ("renewed", "2099-12-01")
+    assert _expiry(lic) == "2099-12-01" and lic.check_license() is True
+
+
+def test_la_demande_reutilise_l_identite_memorisee(portail):
+    lic = portail.lic
+    lic.memoriser_identite("Moussa Traoré", "70000000")
+    lic.renouveler()
+    d = portail.appels[-1]
+    assert (d["nom"], d["telephone"], d["produit"], d["machine_id"], d["key_version"]) == \
+        ("Moussa Traoré", "70000000", "KIS Planner", "abc", 4)
+
+
+def test_meme_echeance_rien_n_est_reecrit(portail):
+    lic = portail.lic
+    lic.save_license(CLE_COURTE)
+    lic.memoriser_identite("Moussa", "7000")
+    portail.repond(status="success", licence=CLE_COURTE)
+    assert lic.renouveler()["status"] == "unchanged" and _expiry(lic) == "2099-06-01"
+
+
+def test_jamais_de_recul_d_echeance(portail):
+    lic = portail.lic
+    lic.save_license(CLE_V4)
+    lic.memoriser_identite("Moussa", "7000")
+    portail.repond(status="success", licence=CLE_COURTE)
+    assert lic.renouveler()["status"] == "unchanged" and _expiry(lic) == "2099-12-01"
+
+
+def test_paiement_pas_encore_enregistre_ou_hors_ligne_la_licence_reste(portail):
+    lic = portail.lic
+    lic.save_license(CLE_COURTE)
+    lic.memoriser_identite("Moussa", "7000")
+    portail.repond(status="pending")
+    assert lic.renouveler()["status"] == "pending"
+    portail.repond(status="error", offline=True, message="x")
+    assert lic.renouveler()["status"] == "offline"
+    assert _expiry(lic) == "2099-06-01" and lic.check_license() is True
+
+
+def test_identite_demandee_une_seule_fois_pour_une_licence_deja_activee(portail):
+    lic = portail.lic
+    lic.save_license(CLE_COURTE)
+    assert lic.identite_connue() is False
+    assert lic.renouveler()["status"] == "identity_missing" and portail.appels == []
+    portail.repond(status="pending")
+    assert lic.renouveler("Moussa", "7000")["status"] == "pending"
+    assert lic.identite_connue() is True
+    portail.appels.clear()
+    lic.renouveler()                                               # plus rien à saisir
+    assert portail.appels[-1]["nom"] == "Moussa"
+
+
+def test_rappel_dans_les_15_derniers_jours(portail):
+    lic = portail.lic
+    lic.save_license(CLE_COURTE)
+
+    def echeance_dans(jours):
+        data = json.loads(lic.get_license_file().read_text())
+        data["expiry"] = (datetime.now() + timedelta(days=jours)).strftime("%Y-%m-%d")
+        lic.get_license_file().write_text(json.dumps(data))
+    echeance_dans(40)
+    assert lic.rappel_licence() == ""
+    echeance_dans(5)
+    assert "5 jours" in lic.rappel_licence()
+    echeance_dans(1)
+    assert "demain" in lic.rappel_licence()
+    echeance_dans(-2)
+    assert "expiré" in lic.rappel_licence()
+
+
+def test_pas_de_rappel_pour_une_licence_permanente_ou_absente(portail):
+    lic = portail.lic
+    assert lic.rappel_licence() == ""
+    assert lic.save_license(CLE_PERM) and lic.rappel_licence() == ""
+

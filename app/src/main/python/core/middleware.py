@@ -57,6 +57,7 @@ class LicenceMiddleware:
         allowed_paths = [
             reverse('activation'),
             reverse('htmx_verifier_activation'),
+            reverse('renouveler_licence'),
             '/static/',
             '/media/',
         ]

@@ -303,6 +303,11 @@
   ══════════════════════════════════════════ -->
   <main id="main-content" class="lg:ml-[260px] pb-20 lg:pb-6 min-h-screen">
     <div class="px-4 py-5 lg:px-8 lg:py-7 max-w-5xl mx-auto">
+        {% if rappel_licence and request.resolver_match.url_name != 'activation' %}
+        <a href="{% url 'a_propos' %}" class="block mb-4 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            ⏳ {{ rappel_licence }} <span class="font-bold underline">Renouveler</span>
+        </a>
+        {% endif %}
         {% block content %}{% endblock %}
     </div>
 </main>

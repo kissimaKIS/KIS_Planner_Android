@@ -11,6 +11,7 @@ from pathlib import Path
 
 # La lecture des clés et le secret partagé sont dans kis_license_client.py (commun à tous les logiciels KIS,
 # copie du dépôt du portail : ne pas le modifier ici). Planner n'a pas d'éditions : format historique seul.
+import kis_license_client as kc
 from kis_license_client import KeyInvalid, Profile, SECRET, best_key_version, parse_key, signature
 
 # key_product_code : produit signé dans les clés v4 (signature Ed25519 du portail).
@@ -237,3 +238,56 @@ def get_license_info():
         }
     except:
         return {"type": "Invalide", "expire": None, "jours": 0}
+
+
+# =========================
+# RENOUVELLEMENT SANS RESSAISIE + RAPPEL D'ÉCHÉANCE
+# =========================
+# Le client renouvelle en dehors de l'application (il contacte KIS, paie, KIS enregistre le paiement sur le
+# portail). L'application ne connaît la nouvelle échéance qu'en redemandant sa clé : le bouton « Renouveler »
+# le fait en un clic avec le nom et le téléphone mémorisés à la première activation. Le bouton marche même
+# tant que la licence est valide, et la licence actuelle n'est remplacée que par une clé plus lointaine.
+
+def get_identity_file():
+    return get_data_dir() / "identite.json"
+
+
+def memoriser_identite(nom, telephone):
+    kc.save_identity(get_identity_file(), nom, telephone)
+
+
+def identite_connue():
+    return kc.load_identity(get_identity_file()) is not None
+
+
+def get_expiry():
+    """Échéance enregistrée (AAAA-MM-JJ) ou None."""
+    try:
+        return json.loads(get_license_file().read_text()).get("expiry")
+    except Exception:
+        return None
+
+
+def renouveler(nom=None, telephone=None):
+    """Redemande la clé au portail. `nom` et `telephone` ne servent que si l'identité n'est pas encore mémorisée
+    (licence activée avant cette mise à jour) : elle l'est alors une fois pour toutes. Retourne le dict de
+    kc.renew : status (renewed, unchanged, pending, offline, identity_missing, conflict, error) et message."""
+    if not identite_connue() and nom and telephone:
+        memoriser_identite(nom, telephone)
+    return kc.renew(PROFIL, kc.load_identity(get_identity_file()), save_license, current_expires=get_expiry(),
+                    key_version=best_key_version(PROFIL), machine=get_machine_id())
+
+
+def rappel_licence():
+    """Texte du rappel d'échéance (15 derniers jours, ou licence expirée) ; « » pour une licence permanente,
+    lointaine ou absente. Jours comptés sur les dates calendaires : l'application se verrouille au début du
+    jour d'échéance, donc « expire demain » veut dire : dernier jour d'utilisation = aujourd'hui."""
+    info = get_license_info()
+    if info["type"] in ("Aucune", "Invalide", "Permanente") or not info["expire"]:
+        return ""
+    try:
+        reste = (datetime.strptime(info["expire"], "%Y-%m-%d").date() - datetime.now().date()).days
+    except ValueError:
+        return ""
+    return kc.reminder_message(reste)
+

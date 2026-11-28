@@ -44,7 +44,7 @@ from .backup_utils import (
 
 from .licence_utils import (
     get_display_id, get_machine_id, save_license, check_license,
-    get_remaining_days, generate_signature
+    get_remaining_days, generate_signature, identite_connue, memoriser_identite, renouveler
 )
 from kis_license_client import best_key_version
 from .licence_utils import PROFIL
@@ -1051,8 +1051,26 @@ def a_propos(request):
     from .licence_utils import get_license_info
     return render(request, "parametres/a_propos.html", {
         "licence": get_license_info(),
+        "identite_connue": identite_connue(),
         "est_gerant": est_gerant(request.user)
     })
+
+
+@require_POST
+def renouveler_licence(request):
+    """Bouton « Renouveler ma licence » : redemande la clé avec l'identité mémorisée (aucune ressaisie).
+    Accessible licence valide ou expirée (voir LicenceMiddleware). L'identité n'est demandée qu'une fois, pour
+    une licence activée avant cette fonction."""
+    resultat = renouveler(request.POST.get('nom', '').strip(), request.POST.get('telephone', '').strip())
+    statut = resultat["status"]
+    if statut == "renewed":
+        messages.success(request, "✅ " + resultat["message"])
+        return redirect('dashboard')
+    if statut in ("unchanged", "pending", "offline"):
+        messages.info(request, resultat["message"])
+    else:
+        messages.error(request, "❌ " + resultat["message"])
+    return redirect('a_propos' if check_license() else 'activation')
 # ─────────────────────────────────────────────
 # GESTION DES UTILISATEURS (Gérant uniquement)
 # ─────────────────────────────────────────────
@@ -1396,6 +1414,7 @@ def vue_activation(request):
 
     context = {
         'display_id': get_display_id(),
+        'identite_connue': identite_connue(),
         'est_gerant': False, # Pour masquer les menus si base.html les utilise
     }
     return render(request, 'auth/activation.html', context)
@@ -1433,6 +1452,8 @@ def htmx_verifier_activation(request):
             if status_code == 200 and data.get("status") == "success":
                 key = data.get("licence")
                 if save_license(key):
+                    # Mémorisée pour que « Renouveler » n'ait plus jamais à les redemander.
+                    memoriser_identite(nom, telephone)
                     return HttpResponse(
                         '<div class="text-center py-8 space-y-4 animate-pulse">'
                         '   <div class="text-4xl">✅</div>'

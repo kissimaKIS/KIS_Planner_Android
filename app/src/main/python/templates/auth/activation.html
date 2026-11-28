@@ -38,6 +38,16 @@
                 ⚠️ Une connexion internet est requise pour la première activation ou pour transférer votre licence sur cet appareil.
             </p>
 
+            {% if identite_connue %}
+            <form method="post" action="{% url 'renouveler_licence' %}" class="mb-4">
+                {% csrf_token %}
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg shadow-blue-900/20 transition-all">
+                    🔄 Renouveler ma licence
+                </button>
+                <p class="text-[10px] text-slate-500 text-center mt-2">Vos informations sont déjà enregistrées : rien à saisir. Une connexion internet est nécessaire.</p>
+            </form>
+            {% endif %}
+
             <div id="activation-form-container">
                 <!-- FORMULAIRE AUTOMATIQUE -->
                 <div x-show="mode === 'auto'">

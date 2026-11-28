@@ -117,6 +117,7 @@ TEMPLATES = [
 
                 'core.context_processors.parametres_entreprise',
                 'core.context_processors.utilisateur_infos',
+                'core.context_processors.rappel_licence',
             ],
         },
     },

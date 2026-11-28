@@ -16,6 +16,15 @@ def parametres_entreprise(request):
     return {'params_entreprise': params,
             'app_version': settings.APP_VERSION, 'app_build': settings.APP_BUILD}
 
+def rappel_licence(request):
+    """Rappel d'échéance (15 derniers jours) affiché dans la barre du haut de toutes les pages."""
+    try:
+        from .licence_utils import rappel_licence as message
+        return {"rappel_licence": message()}
+    except Exception:
+        return {"rappel_licence": ""}
+
+
 def utilisateur_infos(request):
     est_gerant = False
 

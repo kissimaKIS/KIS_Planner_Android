@@ -76,6 +76,20 @@
                         {% if licence.type == 'Permanente' %}👑{% else %}⏳{% endif %}
                     </div>
                 </div>
+                {% if licence.type != 'Permanente' and licence.type != 'Aucune' %}
+                <form method="post" action="{% url 'renouveler_licence' %}" class="mt-4 space-y-3">
+                    {% csrf_token %}
+                    {% if not identite_connue %}
+                    <p class="text-[11px] text-slate-400">Une seule fois : confirmez vos informations, elles serviront à renouveler en un clic.</p>
+                    <input type="text" name="nom" required placeholder="Nom complet" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <input type="tel" name="telephone" required placeholder="Téléphone (Orange/Moov Money)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    {% endif %}
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm transition-all">
+                        🔄 Renouveler ma licence
+                    </button>
+                    <p class="text-[10px] text-slate-500">Après avoir réglé votre renouvellement auprès de KIS. Une connexion internet est nécessaire une seule fois ; l'application continue ensuite sans internet.</p>
+                </form>
+                {% endif %}
             </div>
 
             <div class="md:col-span-2 bg-blue-900/20 rounded-xl p-4 border border-blue-800/30 mt-4">
