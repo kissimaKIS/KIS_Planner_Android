@@ -221,15 +221,17 @@ def get_license_info():
         key = data.get("key", "")
         expiry_str = data.get("expiry")
 
+        # Le nombre de jours inscrit dans la clé est la durée de la période facturée (30 jours...), pas le
+        # temps restant : l'afficher à côté de l'échéance donnait « Commerciale (30 jours) » + « 119 jours
+        # restants ». Le type ne dit donc que Permanente / Commerciale ; l'échéance est affichée à part.
         try:
-            days = _lire_cle(key)["days"]
+            info_cle = _lire_cle(key)
+            days = info_cle["days"]
+            permanente = days >= 9999 or info_cle.get("kind") == "PER"
         except KeyInvalid:
-            days = 0
+            permanente = False
 
-        if days >= 9999:
-            licence_type = "Permanente"
-        else:
-            licence_type = f"Commerciale ({days} jours)"
+        licence_type = "Permanente" if permanente else "Commerciale"
 
         return {
             "type": licence_type,

@@ -87,6 +87,15 @@ def test_cle_v4_permanente_ou_longue_duree_info(lic, monkeypatch):
     assert lic.save_license(CLE_V4) and lic.get_license_info()["expire"] == "2099-12-01"
 
 
+def test_type_de_licence_sans_duree_trompeuse(lic, monkeypatch):
+    """La clé porte la durée facturée (360 j) : le type affiché ne doit pas la montrer à côté d'une échéance
+    qui donne un autre nombre de jours restants (« Commerciale (30 jours) » + « 119 jours restants »)."""
+    import kis_license_client as kc
+    monkeypatch.setattr(kc, "PUBLIC_KEYS", (PUB_TEST,))
+    lic.save_license(CLE_V4)
+    assert lic.get_license_info()["type"] == "Commerciale"
+
+
 # ---------------------------------------------------------------- renouvellement sans ressaisie + rappel
 # Clés de test signées avec la clé de test (graine 0..31), pour la machine « abc ».
 CLE_COURTE = "KIS-V4-SUB-0-S1-30-20990601-EDOORKZKJZ5GTMHKWAY7RTEUFXQBPHS6SA26L7RMTU6CQKUL7WA3DCY37XQJ7OE47NTXVIVOQYB6RM66K7LITQPWRYKGQJTKM5WIKBI"

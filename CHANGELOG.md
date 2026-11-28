@@ -1,6 +1,7 @@
 # Journal des versions
 
 ## 1.1.1 (build 3)
+- À propos : le type de licence affiche « Commerciale » (ou « Permanente ») sans la durée de la clé, qui contredisait les jours restants.
 - Sauvegardes : le logo de l'entreprise est désormais inclus dans la sauvegarde (copie dans la base) et recréé à la restauration, y compris après une réinstallation.
 - Sauvegardes : les copies de sécurité (état juste avant chaque import/restauration) sont désormais visibles et restaurables.
 - Restauration : correction de l'erreur « Bad Request (400) » affichée alors que les données étaient bien restaurées (la session était supprimée avec le reste de la base).
